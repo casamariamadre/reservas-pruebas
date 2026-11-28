@@ -61,7 +61,7 @@
     var r = INFO.reserva, e = INFO.enviado, g = r.grupoDatos || {};
     if (e) { F = JSON.parse(JSON.stringify(e)); F.servMap = {}; (e.servicios || []).forEach(function (x) { F.servMap[x.fecha + '|' + x.servicio] = x.total; }); F.salaSet = {}; (e.salas || []).forEach(function (x) { F.salaSet[x.fecha + '|' + x.sala] = true; }); F.hayAlergias = (e.alergias || []).length > 0; F.alergias = F.alergias || [];
       F.contacto = Object.assign({ responsable: r.responsable || '', telefono: r.telefono || '', email: r.email || '' }, F.contacto || {});
-      F.habitaciones = Object.assign({ matrimonios: 0, comparten: 0, individual: 0, literas: 0, movilidad: 0, observaciones: '' }, F.habitaciones || {}, { matrimonios: 0, comparten: 0, individual: 0, literas: 0, movilidad: 0 });
+      F.habitaciones = { observaciones: (F.habitaciones && F.habitaciones.observaciones) || '', eleccion: [] };
       F.consentimientos = F.consentimientos || { datos: false, imagenes: false, autorizacion: false };
       iniciarEleccion(e);
       usarGuardado();  // 2.5.4: si ya se aplicó, manda lo guardado después (comidas quitadas, cambios del gestor)
@@ -71,7 +71,7 @@
       grupo: { entidad: g.entidad || '', cif: g.cif || '', direccion: g.direccion || '', representante: g.representante || '', dni: g.dni || '', cargo: g.cargo || '' },
       personas: { adultos: r.personas || 0, ninos: 0, bebes: 0 },
       servMap: {}, salaSet: {},
-      habitaciones: { matrimonios: 0, comparten: 0, individual: 0, literas: 0, movilidad: 0, observaciones: '', eleccion: [] },
+      habitaciones: { observaciones: '', eleccion: [] },
       eleccionMap: {},
       hayAlergias: null, alergias: [],
       consentimientos: { datos: false, imagenes: false, autorizacion: false }
@@ -128,11 +128,9 @@
   }
 
   // ---------------- Pintar ----------------
-  function textoMatrimonios(v) { return v ? v + ' <small class="stp-pax">(' + (v * 2) + ' pax)</small>' : '0'; }
   function stepper(id, valor, titulo, ayuda) {
-    var outHtml = id === 'matrimonios' ? textoMatrimonios(valor) : valor;
     return '<div class="paso-fila"><div><div class="t">' + titulo + '</div>' + (ayuda ? '<div class="hint">' + ayuda + '</div>' : '') + '</div>' +
-      '<div class="stp"><button type="button" data-st="' + id + '" data-d="-1" aria-label="Quitar uno: ' + esc(titulo) + '">−</button><output id="o_' + id + '">' + outHtml + '</output>' +
+      '<div class="stp"><button type="button" data-st="' + id + '" data-d="-1" aria-label="Quitar uno: ' + esc(titulo) + '">−</button><output id="o_' + id + '">' + valor + '</output>' +
       '<button type="button" data-st="' + id + '" data-d="1" aria-label="Añadir uno: ' + esc(titulo) + '">+</button></div></div>';
   }
   function campo(id, etiqueta, valor, tipo, ro, ob) {
@@ -170,15 +168,21 @@
 
   function paso1() {
     var r = INFO.reserva, g = F.grupo, c = F.contacto;
+    var hayEnt = !!((g.entidad || '').trim() || (g.cif || '').trim() || (g.direccion || '').trim() || (g.cargo || '').trim());
     return avisoSenal() +
       '<div><h2>Datos del grupo</h2><div class="hint">Los datos en gris ya los tiene la Casa. Revise y complete el resto.</div></div>' +
       '<div class="card">' + campo('cGrupo', 'Grupo', r.grupo, 'text', true) +
       campo('cResp', 'Responsable', c.responsable != null ? c.responsable : (r.responsable || ''), 'text', false, true) +
       campo('cTel', 'Teléfono', c.telefono, 'tel', false, true) +
       campo('cEmail', 'Correo electrónico', c.email, 'email', false, true) + '</div>' +
-      '<div class="card"><div class="card-tit pri">Para la factura y el contrato (opcional)</div>' +
-      campo('gEnt', 'Entidad (nombre legal)', g.entidad) + campo('gCif', 'CIF', g.cif) + campo('gDir', 'Dirección', g.direccion) +
-      campo('gRep', 'Representante que firma', g.representante) + campo('gDni', 'DNI del representante', g.dni) + campo('gCar', 'Cargo', g.cargo) + '</div>';
+      '<div class="card"><div class="card-tit pri">Para el contrato (opcional)</div>' +
+      campo('gRep', 'Representante que firma', g.representante) +
+      '<label class="f f-ocre" for="gDni">DNI (recomendado)</label><input id="gDni" class="in-ocre" type="text" autocomplete="off" value="' + esc(g.dni) + '"><div class="ayuda-ocre">Recomendado para el documento</div>' +
+      '<details class="ent-plegable" id="dFormEnt"' + (hayEnt ? ' open' : '') + '>' +
+      '<summary><span>Datos de la entidad (opcional) <span class="ocre-av" id="avSinEnt"' + (hayEnt ? ' hidden' : '') + '>Sin rellenar</span></span><span class="ent-flecha" aria-hidden="true">›</span></summary>' +
+      '<div class="ent-cuerpo">' +
+      campo('gEnt', 'Entidad (nombre legal)', g.entidad) + campo('gCif', 'CIF', g.cif) + campo('gDir', 'Dirección', g.direccion) + campo('gCar', 'Cargo', g.cargo) +
+      '</div></details></div>';
   }
 
   function paso2() {
@@ -310,9 +314,7 @@
     if (t.Noche) serv.push((t.Noche.a + t.Noche.n + t.Noche.b) + ' pernoctaciones');
     ['Desayuno', 'Comida', 'Cena'].forEach(function (k) { if (t[k]) serv.push((t[k].a + t[k].n + t[k].b) + ' ' + k.toLowerCase() + 's'); });
     var salas = {}; Object.keys(F.salaSet).forEach(function (k) { if (!F.salaSet[k]) return; var x = k.split('|'); (salas[x[1]] = salas[x[1]] || []).push(corto(x[0])); });
-    var h = F.habitaciones, hab = [], elec = listaEleccion();
-    if (h.matrimonios) hab.push(h.matrimonios + ' matrimonios'); if (h.comparten) hab.push(h.comparten + ' comparten'); if (h.individual) hab.push(h.individual + ' individuales');
-    if (h.literas) hab.push(h.literas + ' en literas');
+    var h = F.habitaciones, elec = listaEleccion();
     var al = F.hayAlergias ? F.alergias.filter(function (a) { return a.alergenos.length || a.otras; }) : [];
     var euros = c.total.toLocaleString('es-ES', { minimumFractionDigits: 0, maximumFractionDigits: 2, useGrouping: 'always' }) + ' €';
     var cs = F.consentimientos, TX = INFO.textos || {};
@@ -352,7 +354,6 @@
     }
     if (paso === 3) {
       if ($('#hObs')) F.habitaciones.observaciones = $('#hObs').value.trim();
-      F.habitaciones.matrimonios = 0; F.habitaciones.comparten = 0; F.habitaciones.individual = 0; F.habitaciones.literas = 0; F.habitaciones.movilidad = 0;
       F.habitaciones.eleccion = listaEleccion();
     }
   }
@@ -385,6 +386,15 @@
     ['cResp', 'cTel', 'cEmail'].forEach(function (id) {
       var el = $('#' + id), av = $('#av_' + id);
       if (el && av) el.oninput = function () { av.hidden = !!el.value.trim(); };
+    });
+    function actSinEnt() {
+      var av = $('#avSinEnt');
+      if (!av) return;
+      av.hidden = ['gEnt', 'gCif', 'gDir', 'gCar'].some(function (id) { return !!(val(id) || '').length; });
+    }
+    ['gEnt', 'gCif', 'gDir', 'gCar'].forEach(function (id) {
+      var el = $('#' + id);
+      if (el) el.oninput = actSinEnt;
     });
     $$('[data-st]').forEach(function (b) {
       b.onclick = function () {
@@ -429,7 +439,6 @@
     Object.keys(F.servMap).forEach(function (k) { if (!pos[k]) return; var x = k.split('|'); if (F.servMap[k]) servicios.push({ fecha: x[0], servicio: x[1], total: F.servMap[k] }); });
     Object.keys(F.salaSet).forEach(function (k) { if (F.salaSet[k]) { var x = k.split('|'); salas.push({ fecha: x[0], sala: x[1] }); } });
     if (aloj()) {
-      F.habitaciones.matrimonios = 0; F.habitaciones.comparten = 0; F.habitaciones.individual = 0; F.habitaciones.literas = 0; F.habitaciones.movilidad = 0;
       F.habitaciones.eleccion = listaEleccion();
     }
     var datos = { contacto: F.contacto, grupo: F.grupo, personas: F.personas, servicios: servicios, salas: salas,

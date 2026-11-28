@@ -260,6 +260,7 @@ label.f.f-ocre { color: #8A5200; }
 input.in-ocre { border-color: #C98A00; background: #FFFDF7; }
 input.in-ocre:focus { border-color: #9A5B00; box-shadow: 0 0 0 3px rgba(201, 138, 0, .18); }
 .ayuda-ocre { font-size: 12.5px; color: #8A5200; font-weight: 600; margin-top: 3px; }
+.ocre-av { display: inline-block; font-size: 11.5px; font-weight: 700; color: #8A5200; background: #FFF1D6; padding: 1px 7px; border-radius: 999px; margin-left: 4px; vertical-align: 1px; }
 .ent-plegable {
   margin-top: 12px;
   border: 1px solid #E0D9CF;
