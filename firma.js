@@ -126,8 +126,8 @@
       cont.innerHTML = copia();
       var opt = {
         margin: [14, 14, 14, 14],
-        image: { type: 'jpeg', quality: 0.95 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+        image: { type: 'jpeg', quality: 0.85 },
+        html2canvas: { scale: 1.5, useCORS: true, backgroundColor: '#ffffff', logging: false },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         pagebreak: { mode: ['css', 'legacy'], avoid: ['.ct-firmas', '.pre-fila'] }
       };
@@ -136,7 +136,9 @@
       var s = String(uri || ''), coma = s.indexOf(',');
       var b64 = (coma >= 0 ? s.slice(coma + 1) : s).trim();
       if (b64) return DB.archivarFirma(TOKEN, b64);
-    }).catch(function () {});
+    }).catch(function (e) {
+      console.warn('No se pudo archivar el PDF de las condiciones:', e);
+    });
   }
 
   // ---------------- Presupuesto (2.5.3: resumido, con total por persona) ----------------
@@ -540,8 +542,8 @@
       INFO.documento.presupuesto = totalPax(R && R.personas) ? R : null;
       INFO.firmado = { firmadoEl: r.recibido || r.firmadoEl, nombre: nom, dni: dni, cargo: car, domicilio: dom, cif: cif, entidad: ent, imagenes: img, comunicaciones: com, firma: firma,
         documento: r.documento || INFO.documento };
+      archivarCopiaFirmada();  // 2.6.3: empieza en cuanto el puente confirma la firma, antes de pintar fin()
       fin();
-      archivarCopiaFirmada();  // 2.6.2: archiva el PDF firmado en segundo plano
     }).catch(function (e) {
       b.disabled = false; b.textContent = 'Aceptar y firmar';
       toast(e.message || 'No se pudo firmar. Inténtelo de nuevo.', true);

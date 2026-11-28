@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.6.2';
+  var VERSION = '2.6.3';
   var VERSION_FECHA = '28/11/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false };
@@ -1081,6 +1081,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var q = ruta().q || {};
     // Los enlaces con ?abrir=apartado (p. ej. desde los correos de aviso) abren directamente Gestionar con ese apartado desplegado
     if (q.abrir) { location.replace('#/gestionar/' + encodeURIComponent(r.id) + '?abrir=' + encodeURIComponent(q.abrir)); return; }
+    archivarCondicionesSiFaltan(r);
     $('#tituloVista').textContent = r.grupo;
     var tel = String(r.telefono || '').replace(/[^\d+]/g, '');
     var bloq = tipo(r) === 'Bloqueo', canc = r.estado === 'Cancelada', aloj = tipo(r) === 'Alojamiento';
@@ -1160,6 +1161,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function pintarGestionar(id) {
     var r = reserva(id);
     if (!r) { vista.innerHTML = botonVolver() + '<div class="vacio">La reserva no existe.</div>'; enlazarVolver(null, S.origenFicha || 'calendario', true); return; }
+    archivarCondicionesSiFaltan(r);
     $('#tituloVista').textContent = 'Gestionar · ' + r.grupo;
     var q = ruta().q || {};
     var tel = String(r.telefono || '').replace(/[^\d+]/g, '');
@@ -1946,8 +1948,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       cont.innerHTML = htmlStr;
       var opt = {
         margin: [14, 14, 14, 14],
-        image: { type: 'jpeg', quality: 0.95 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false },
+        image: { type: 'jpeg', quality: 0.85 },
+        html2canvas: { scale: 1.5, useCORS: true, backgroundColor: '#ffffff', logging: false },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
         pagebreak: { mode: ['css', 'legacy'], avoid: ['.hd-fin', '.ct-firmas'] }
       };
@@ -1963,8 +1965,33 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (S.sinConexion || !r || !r.id) return;
     generarPdfBase64(htmlStr).then(function (b64) {
       return usarDB(function () { return DB.archivarDocumento(r.id, tipoDoc, b64, importe); });
-    }).catch(function () {
+    }).then(function () {
+      var etiqueta = { presupuesto: 'Presupuesto', condiciones: 'Condiciones firmadas', liquidacion: 'Liquidación' }[tipoDoc];
+      if (etiqueta && Array.isArray(r.archivo) && r.archivo.indexOf(etiqueta) < 0) r.archivo.push(etiqueta);
+    }).catch(function (e) {
+      console.warn('No se pudo archivar el PDF (' + tipoDoc + '):', e);
       toast('No se pudo archivar el PDF; se reintentará al volver a enviarlo');
+    });
+  }
+  var condicionesIntentadas = {};
+  function archivarCondicionesSiFaltan(r) {
+    if (!r || !r.id || S.sinConexion || S.inactiva) return;
+    if (!r.firma || r.firma.estado !== 'Firmado') return;  // solo firmadas por enlace, no en papel
+    if (!Array.isArray(r.archivo) || r.archivo.indexOf('Condiciones firmadas') >= 0) return;
+    if (condicionesIntentadas[r.id]) return;
+    condicionesIntentadas[r.id] = true;
+    usarDB(function () { return DB.verContrato(r.id); }).then(function (d) {
+      if (!d || !d.firmado) return;
+      var impCond = (d.documento && d.documento.importe != null && d.documento.importe !== '') ? d.documento.importe
+        : (r.firma && r.firma.importe ? r.firma.importe : '');
+      return generarPdfBase64(htmlContrato(d, r)).then(function (b64) {
+        return usarDB(function () { return DB.archivarDocumento(r.id, 'condiciones', b64, impCond); });
+      }).then(function () {
+        if (Array.isArray(r.archivo) && r.archivo.indexOf('Condiciones firmadas') < 0) r.archivo.push('Condiciones firmadas');
+        toast('Condiciones archivadas');
+      });
+    }).catch(function (e) {
+      console.warn('No se pudieron archivar las condiciones firmadas de ' + r.id + ':', e);
     });
   }
 
