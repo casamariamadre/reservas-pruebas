@@ -1178,3 +1178,186 @@ h3 { font-size: 0.8125rem; }
     color: rgba(180, 35, 24, .7) !important;
   }
 }
+
+/* ===================== v2.6.1 · Reparto en plano editable y resumen sin falsos rojos ===================== */
+body[data-vista="reparto"] main {
+  width: 100%;
+  min-width: 0;
+}
+.rep-grid {
+  font-size: 0.875rem;
+}
+.rep-grid > * {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.rep-grid .ocre {
+  color: #9A5B00;
+  font-weight: 700;
+}
+.tarjeta.rep-plano-card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+@media (max-width: 480px) {
+  .tarjeta.rep-plano-card { padding: 14px 6px; }
+  .tarjeta.rep-plano-card > h2,
+  .tarjeta.rep-plano-card > .fila-btns,
+  .tarjeta.rep-plano-card > .sub,
+  .tarjeta.rep-plano-card > .leyenda,
+  .tarjeta.rep-plano-card > .rep-panel,
+  .tarjeta.rep-plano-card > .rep-asig-linea {
+    margin-left: 6px;
+    margin-right: 6px;
+  }
+}
+.plano.plano-edit {
+  overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding-bottom: 0;
+}
+.plano.plano-edit .plano-fila {
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 1.5px;
+  width: 100%;
+  min-width: 0;
+}
+.plano.plano-edit .pasillo {
+  min-width: 0;
+  font-size: clamp(10px, 0.68rem, 12px);
+  letter-spacing: .16em;
+  padding: 4px 0;
+}
+.plano.plano-edit .hab {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 3px 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-family: inherit;
+  font-size: clamp(11px, 0.7rem, 12.5px);
+  line-height: 1.1;
+}
+.plano.plano-edit .hab b {
+  font-size: clamp(12.5px, 0.8rem, 14.5px);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.plano.plano-edit .hab span:not(.hab-x) {
+  display: block;
+  font-size: clamp(10.5px, 0.68rem, 12px);
+  letter-spacing: -0.4px;
+  line-height: 1.1;
+}
+.plano.plano-edit .hab.vacia {
+  background: #FFFFFF;
+  border-color: #D6D0C8;
+}
+.plano.plano-edit .hab.vacia span:not(.hab-x) {
+  color: var(--texto-2);
+}
+.plano.plano-edit .hab.llena span:not(.hab-x) {
+  color: #164E2D;
+  font-weight: 700;
+}
+.plano.plano-edit .hab.usada span:not(.hab-x) {
+  color: var(--pri);
+  font-weight: 700;
+}
+.plano.plano-edit .hab.cerrada {
+  cursor: default;
+}
+.plano.plano-edit .hab.sel {
+  border-color: var(--pri);
+  box-shadow: 0 0 0 2px var(--pri);
+  z-index: 2;
+}
+.plano.plano-edit .hab.esc {
+  padding: 2px 1px;
+  font-size: 9.5px;
+  line-height: 1.05;
+  letter-spacing: -0.3px;
+  word-break: break-word;
+  cursor: default;
+}
+.tarjeta.rep-plano-card .leyenda {
+  font-size: 0.8125rem;
+  gap: 8px 14px;
+}
+.rep-panel {
+  margin-top: 12px;
+  padding: 12px;
+  background: #FFF8EC;
+  border: 1px solid #E5D5BC;
+  border-left: 4px solid var(--pri);
+  border-radius: 10px;
+}
+.rep-panel-tit {
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
+.rep-panel-blq + .rep-panel-blq {
+  margin-top: 10px;
+}
+.rep-panel-lbl {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--texto-2);
+  margin-bottom: 5px;
+}
+.rep-panel-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rep-num,
+.rep-uso-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1.5px solid var(--pri);
+  background: #FFFFFF;
+  color: var(--pri);
+  font-size: 0.9375rem;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.rep-uso-btn {
+  padding: 6px 11px;
+  font-size: 0.875rem;
+}
+.rep-num.on,
+.rep-uso-btn.on {
+  background: var(--pri);
+  color: #FFFFFF;
+}
+.rep-asig-linea {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--linea);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--texto-2);
+  overflow-wrap: anywhere;
+}
+.rep-asig-linea b {
+  color: var(--texto);
+}

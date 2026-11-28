@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.6.0';
+  var VERSION = '2.6.1';
   var VERSION_FECHA = '28/11/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false };
@@ -2301,7 +2301,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function datosReserva(r) {
     return { id: r.id, tipo: tipo(r), grupo: r.grupo, responsable: r.responsable || '', telefono: r.telefono || '', email: r.email || '',
       entrada: r.entrada, horaEntrada: r.horaEntrada, salida: r.salida, horaSalida: r.horaSalida, estado: r.estado,
-      observaciones: r.observaciones || '', personas: r.personas || '' };
+      observaciones: r.observaciones || '', personas: r.personas || '', pagaFianza: r.pagaFianza === 'No' ? 'No' : 'Sí' };
   }
 
   function pintarReparto(id) {
@@ -2311,7 +2311,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var pide = pideGrupo(r), f = r.formulario;
     var elecGrupo = (f && f.datos && f.datos.habitaciones && Array.isArray(f.datos.habitaciones.eleccion) && f.datos.habitaciones.eleccion.length) ? f.datos.habitaciones.eleccion : null;
     var lista = (r.asignaciones || []).map(function (a) { return { habitacion: a.habitacion, personas: a.personas, uso: a.uso || '', manual: !!a.manual, segun: a.segun || '' }; });
-    var segun = repartoSegun(r), cambiado = false, aviso = '';
+    var segun = repartoSegun(r), cambiado = false, aviso = '', habSel = null;
     S.hayCambios = function () { return cambiado; };
     function base() {
       // Sin formulario: todas las personas como «Compartida»
@@ -2353,63 +2353,133 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       aviso = '<div class="aviso-suave">El grupo volvió a enviar su formulario el ' + marcaCorta(f.enviadoEl) + '. Pulse ' + (elecGrupo ? '«Cargar la propuesta del grupo»' : '«Volver a proponer» para rehacer el reparto (lo cambiado a mano se mantiene)') + '.</div>';
     }
 
+    function itemDe(num) {
+      for (var i = 0; i < lista.length; i++) if (lista[i].habitacion === num && lista[i].personas > 0) return lista[i];
+      return null;
+    }
     function resumen() {
-      var asig = {}, nh = {};
-      lista.forEach(function (a) { if (!a.personas) return; var u = a.uso || 'Otro'; asig[u] = (asig[u] || 0) + a.personas; nh[u] = (nh[u] || 0) + 1; });
+      var asig = {}, nh = {}, sinUso = false;
+      lista.forEach(function (a) {
+        if (!a.personas) return;
+        if (!a.uso) sinUso = true;
+        var u = a.uso || 'Otro';
+        asig[u] = (asig[u] || 0) + a.personas;
+        nh[u] = (nh[u] || 0) + 1;
+      });
       var b = base(), filas = '', tp = 0, ta = 0, th = 0;
       var nombres = { Matrimonio: 'Matrimonios', Compartida: 'Comparten habitación', Individual: 'Individuales', 'Jóvenes': 'Jóvenes en literas', Otro: 'Otro / sin uso' };
       USOS.forEach(function (u) {
         var p = b[u] || 0, a = asig[u] || 0, h = nh[u] || 0;
         if (!p && !a) return;
         tp += p; ta += a; th += h;
-        filas += '<span>' + nombres[u] + '</span><span class="r">' + (p || '—') + '</span><span class="r ' + (a === p ? 'ok' : 'mal') + '">' + (a === p ? '✓ ' : '') + a + ' en ' + h + ' hab.</span>';
+        var cls = u === 'Otro' ? '' : (a === p ? 'ok' : 'ocre');
+        filas += '<span>' + nombres[u] + '</span><span class="r">' + (p || '—') + '</span><span class="r' + (cls ? ' ' + cls : '') + '">' + (u !== 'Otro' && a === p ? '✓ ' : '') + a + ' en ' + h + ' hab.</span>';
       });
+      var clsTot = ta === tp ? 'ok' : 'mal';
       return '<div class="tarjeta rep-res"><div class="rep-grid"><b>' + (pide ? 'Pide el grupo' : 'Personas') + '</b><b class="r">Pax</b><b class="r">Asignado</b>' + filas +
-        '<b>Total</b><b class="r">' + tp + '</b><b class="r">' + ta + ' en ' + th + ' hab.</b></div></div>';
+        '<b>Total</b><b class="r">' + tp + '</b><b class="r ' + clsTot + '">' + (ta === tp ? '✓ ' : '') + ta + ' en ' + th + ' hab.</b></div>' +
+        (sinUso ? '<p class="sub" style="margin:8px 0 0;font-size:0.8125rem">Puede indicar el uso de cada habitación tocándola en el plano (opcional).</p>' : '') +
+        '</div>';
     }
-    function filaRep(a, i, oc) {
-      var h = hab(a.habitacion) || { tipo: '', capacidad: 0, estado: 'Cerrada' };
-      var noDisp = h.estado !== 'Disponible' || !!(oc && oc[a.habitacion]);
-      return '<div class="rep-fila" data-i="' + i + '"><div class="rep-nom"><b>' + (noDisp ? '<span class="x-nodisp">✕</span> ' : '') + 'Hab. ' + a.habitacion + '</b> <small>' + esc(h.tipo) + ' · ' + h.capacidad + ' plazas</small>' +
-        (a.manual ? ' <span class="tag-man">cambiada a mano</span>' : '') +
-        '<select class="entrada rep-uso" aria-label="Uso de la habitación ' + a.habitacion + '">' +
-        ['<option value=""' + (!a.uso ? ' selected' : '') + '>Sin indicar</option>'].concat(USOS.map(function (u) { return '<option' + (a.uso === u ? ' selected' : '') + '>' + u + '</option>'; })).join('') +
-        '</select></div>' +
-        '<div class="paso"><button type="button" data-d="-1" aria-label="Quitar una persona"' + (a.personas <= 0 ? ' disabled' : '') + '>−</button>' +
-        '<output>' + a.personas + '/' + h.capacidad + '</output>' +
-        '<button type="button" data-d="1" aria-label="Añadir una persona"' + (a.personas >= h.capacidad ? ' disabled' : '') + '>+</button></div></div>';
+    function htmlPlanoReparto(oc) {
+      function celda(x) {
+        if (typeof x === 'string') {
+          var et = x === 'ESCALERAS' ? 'ESCAL.' : 'ESC.';
+          return '<div class="hab esc"' + (x === 'ESCALERAS' ? ' style="grid-column:span 2"' : '') + ' title="' + esc(x) + '">' + et + '</div>';
+        }
+        var h = hab(x); if (!h) return '<div class="hab"></div>';
+        var noDisp = h.estado !== 'Disponible' || !!oc[x];
+        if (noDisp) {
+          return '<button type="button" class="hab cerrada no-disp" disabled aria-label="Habitación ' + x + ' no disponible"><b>' + x + '</b><span>—</span><span class="hab-x" aria-hidden="true">✕</span></button>';
+        }
+        var it = itemDe(x), p = it ? it.personas : 0;
+        var cls = 'hab' + (p >= h.capacidad ? ' llena' : p > 0 ? ' usada' : ' vacia') + (habSel === x ? ' sel' : '');
+        return '<button type="button" class="' + cls + '" data-rhab="' + x + '" aria-label="Habitación ' + x + ', ' + p + ' de ' + h.capacidad + ' plazas"><b>' + x + '</b><span>' + p + '/' + h.capacidad + '</span></button>';
+      }
+      var panel = '<p class="sub" style="margin:10px 0 0;font-size:0.8125rem">Toque una habitación del plano para elegir las personas y el uso.</p>';
+      var hs = habSel ? hab(habSel) : null;
+      if (hs && hs.estado === 'Disponible' && !oc[hs.numero]) {
+        var it = itemDe(hs.numero), pAct = it ? it.personas : 0, usoAct = it ? (it.uso || '') : '';
+        var bPers = [];
+        for (var i = 0; i <= hs.capacidad; i++) {
+          bPers.push('<button type="button" class="rep-num' + (pAct === i ? ' on' : '') + '" data-rpax="' + i + '">' + i + '</button>');
+        }
+        var opsUso = [['', 'Sin indicar']].concat(USOS.map(function (u) { return [u, u]; }));
+        var bUsos = opsUso.map(function (op) {
+          return '<button type="button" class="rep-uso-btn' + (usoAct === op[0] && (pAct > 0 || op[0] === '') ? ' on' : '') + '" data-ruso="' + esc(op[0]) + '">' + esc(op[1]) + '</button>';
+        }).join('');
+        panel = '<div class="rep-panel">' +
+          '<div class="rep-panel-tit"><b>Hab. ' + hs.numero + '</b> · ' + esc(hs.tipo) + ' · ' + hs.capacidad + (hs.capacidad === 1 ? ' plaza' : ' plazas') +
+            (it && it.manual ? ' <span class="tag-man">cambiada a mano</span>' : '') + '</div>' +
+          '<div class="rep-panel-blq"><span class="rep-panel-lbl">Personas</span><div class="rep-panel-btns">' + bPers.join('') + '</div></div>' +
+          '<div class="rep-panel-blq"><span class="rep-panel-lbl">Uso</span><div class="rep-panel-btns">' + bUsos + '</div></div>' +
+          '</div>';
+      }
+      var asigOrd = lista.filter(function (a) { return a.personas > 0; }).slice().sort(function (a, b) { return a.habitacion - b.habitacion; });
+      var lineaAsig = '<div class="rep-asig-linea"><b>Asignadas:</b> ' +
+        (asigOrd.length ? asigOrd.map(function (a) { return a.habitacion + ' (' + a.personas + ')'; }).join(' · ') : 'ninguna') + '</div>';
+      return '<div class="plano plano-edit"><div class="plano-fila">' + PLANO_SUP.map(celda).join('') + '</div>' +
+        '<div class="pasillo">PASILLO</div><div class="plano-fila">' + PLANO_INF.map(celda).join('') + '</div></div>' +
+        '<div class="leyenda"><span><i style="background:var(--ok-suave);border:1.5px solid var(--ok)"></i>Completa</span><span><i style="background:var(--pri-suave);border:1.5px solid var(--pri-2)"></i>Parcial</span><span><i class="ley-nodisp">✕</i>No disponible</span></div>' +
+        panel + lineaAsig;
+    }
+    function fijarPersonas(num, p) {
+      var h = hab(num); if (!h) return;
+      p = Math.max(0, Math.min(h.capacidad, p));
+      if (p <= 0) {
+        lista = lista.filter(function (a) { return a.habitacion !== num; });
+      } else {
+        var it = itemDe(num);
+        if (!it) { it = { habitacion: num, personas: p, uso: '', manual: true, segun: '' }; lista.push(it); }
+        else { it.personas = p; it.manual = true; if (it.uso === 'Matrimonio' && p !== 2) it.uso = ''; }
+      }
+      cambiado = true;
+    }
+    function fijarUso(num, u) {
+      var h = hab(num); if (!h) return;
+      if (u === 'Matrimonio') {
+        if (h.capacidad < 2) return toast('La habitación ' + num + ' es de 1 plaza: no cabe un matrimonio.', true);
+        var itM = itemDe(num);
+        if (!itM) { itM = { habitacion: num, personas: 2, uso: 'Matrimonio', manual: true, segun: '' }; lista.push(itM); }
+        else { itM.personas = 2; itM.uso = 'Matrimonio'; itM.manual = true; }
+        cambiado = true;
+        return;
+      }
+      var it = itemDe(num);
+      if (!it) {
+        if (!u) return;
+        var pIni = u === 'Individual' ? 1 : Math.min(h.capacidad, 2);
+        lista.push({ habitacion: num, personas: pIni, uso: u, manual: true, segun: '' });
+      } else {
+        it.uso = u;
+        it.manual = true;
+      }
+      cambiado = true;
     }
     function pinta() {
+      lista = lista.filter(function (a) { return a.personas > 0; });
       lista.sort(function (a, b) { return a.habitacion - b.habitacion; });
       var ocAct = ocupadasPorOtras(r);
       var tot = lista.reduce(function (t, a) { return t + a.personas; }, 0);
       vista.innerHTML = botonVolver() +
         '<div class="tarjeta"><h2>' + esc(r.grupo) + '</h2><p class="sub" style="margin:-6px 0 0">' + esc(legible(r.entrada)) + ' → ' + esc(legible(r.salida)) + ' · ' + noches(r) + ' noches</p></div>' +
         aviso + resumen() +
-        '<div class="tarjeta"><h2>Habitaciones</h2>' + (lista.length ? lista.map(function (a, i) { return filaRep(a, i, ocAct); }).join('') : '<p class="sub">Sin habitaciones.</p>') +
-        '<div class="fila-btns" style="margin-top:10px"><button type="button" class="btn sec" id="rAnadir">+ Añadir habitación</button>' +
+        '<div class="tarjeta rep-plano-card" id="rZonaPlano"><h2>Habitaciones</h2>' + htmlPlanoReparto(ocAct) +
+        '<div class="fila-btns" style="margin-top:12px">' +
         (elecGrupo ? '<button type="button" class="btn sec" id="rPropGrupo">Cargar la propuesta del grupo</button>' : '') +
         '<button type="button" class="btn sec" id="rProponer">Volver a proponer</button></div>' +
-        '<p class="sub" style="margin:10px 0 0;font-size:13px">Lo que cambie a mano queda marcado y no se toca al volver a proponer. Las habitaciones con 0 personas se quitan al guardar.</p></div>' +
-        '<div class="form-espacio"></div><div class="pie-form"><div class="total"><b>' + tot + '</b> pernoctan · ' + lista.filter(function (a) { return a.personas; }).length + ' hab.</div>' +
+        '<p class="sub" style="margin:10px 0 0;font-size:0.8125rem">Lo que cambie a mano queda marcado y no se toca al volver a proponer.</p></div>' +
+        '<div class="form-espacio"></div><div class="pie-form"><div class="total"><b>' + tot + '</b> pernoctan · ' + lista.length + ' hab.</div>' +
         '<button class="btn" id="rGuardar">Guardar reparto</button></div>';
       enlazarVolver(null, dest, true);
-      $$('.rep-fila').forEach(function (el) {
-        var a = lista[+el.dataset.i];
-        el.querySelector('select').onchange = function () {
-          // 2.0.2 · Un matrimonio son 2 pax en su habitación
-          if (this.value === 'Matrimonio') {
-            var hm = hab(a.habitacion);
-            if (hm && hm.capacidad < 2) { this.value = a.uso; return toast('La habitación ' + a.habitacion + ' es de 1 plaza: no cabe un matrimonio.', true); }
-            a.personas = 2;
-          }
-          a.uso = this.value; a.manual = true; cambiado = true; pinta();
-        };
-        el.querySelector('.paso').onclick = function (e) {
-          var b = e.target.closest('button[data-d]'); if (!b) return;
-          var h = hab(a.habitacion); a.personas = Math.max(0, Math.min(h.capacidad, a.personas + Number(b.dataset.d))); a.manual = true; cambiado = true; pinta();
-        };
-      });
+      $('#rZonaPlano').onclick = function (e) {
+        var bh = e.target.closest('[data-rhab]');
+        if (bh) { habSel = +bh.dataset.rhab; pinta(); return; }
+        var bp = e.target.closest('[data-rpax]');
+        if (bp && habSel) { fijarPersonas(habSel, +bp.dataset.rpax); pinta(); return; }
+        var bu = e.target.closest('[data-ruso]');
+        if (bu && habSel) { fijarUso(habSel, bu.dataset.ruso); pinta(); return; }
+      };
       if ($('#rPropGrupo')) $('#rPropGrupo').onclick = function () {
         var pedir = lista.length
           ? confirmar('Se sustituirá el reparto actual por las habitaciones que propuso el grupo en su formulario.', 'Cargar propuesta')
@@ -2420,23 +2490,6 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         var hay = lista.some(function (a) { return a.manual; });
         confirmar('Se rehará el reparto' + (pide ? ' según el formulario del grupo' : '') + '.' + (hay ? ' Las habitaciones cambiadas a mano se mantienen.' : ''), 'Volver a proponer')
           .then(function (ok) { if (ok) { proponer(); pinta(); } });
-      };
-      $('#rAnadir').onclick = function () {
-        var oc = ocupadasPorOtras(r), ya = {}; lista.forEach(function (a) { ya[a.habitacion] = 1; });
-        var candidatas = habitaciones().slice().sort(function (a, b) { return a.numero - b.numero; }).filter(function (h) { return !ya[h.numero]; });
-        var libres = candidatas.filter(function (h) { return h.estado === 'Disponible' && !oc[h.numero]; });
-        if (!libres.length) return toast('No quedan habitaciones libres en esas fechas.', true);
-        modal('<p><b>Añadir habitación</b><br><span class="sub">Libres en esas fechas (con ✕: no disponibles)</span></p><div class="rep-libres">' +
-          candidatas.map(function (h) {
-            var nd = h.estado !== 'Disponible' || !!oc[h.numero];
-            return '<button type="button" class="chip' + (nd ? ' chip-nodisp' : '') + '"' + (nd ? ' disabled' : ' data-n="' + h.numero + '"') + '>' +
-              (nd ? '<span class="x-nodisp">✕</span> ' : '') + '<b>' + h.numero + '</b> <small>' + esc(h.tipo) + '</small></button>';
-          }).join('') +
-          '</div><div class="fila-btns" style="margin-top:10px"><button class="btn borde" data-r="0">Volver</button></div>', function (e, cerrar) {
-          var b = e.target.closest('[data-n]');
-          if (b) { lista.push({ habitacion: +b.dataset.n, personas: 1, uso: 'Otro', manual: true, segun: '' }); cambiado = true; cerrar(); pinta(); return; }
-          if (e.target.closest('[data-r]')) cerrar();
-        });
       };
       $('#rGuardar').onclick = function () {
         if (S.sinConexion) return toast('Sin conexión.', true);
