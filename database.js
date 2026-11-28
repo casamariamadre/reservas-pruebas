@@ -23,7 +23,10 @@
  *   DB.verContrato(id, importe)           → { firmado, documento, firma?, nombre?, … }
  *   DB.actualizarPresupuesto(id, importe) → { id, enlace, actualizadoEl, estado }
  *   DB.verComprobante(id)                 → { nombre, tipo, mime, base64, comprobanteEl }
- *   DB.leerFirma(enlace) / DB.enviarFirma(enlace, datos) / DB.adjuntarComprobante(enlace, datos) (página pública de firma)
+ *   DB.verComprobantePago(id)             → { nombre, tipo, mime, base64, comprobanteEl }
+ *   DB.archivarDocumento(id, tipo, pdf, importe) → { nombre, enlace }
+ *   DB.leerFirma(enlace) / DB.enviarFirma(enlace, datos) / DB.adjuntarComprobante(enlace, datos)
+ *   DB.archivarFirma(enlace, pdf) / DB.adjuntarComprobantePago(enlace, datos) (página pública de firma)
  *   DB.anotar(id, tipo, texto)            → { id, estado }   (bitácora: nota, enlace enviado, presupuesto/contrato/liquidación enviados, señal)
  *   DB.prepararFormulario(id)             → { id, enlace, estado, estado }   (crea el enlace del grupo si no existe)
  *   DB.aplicarFormulario(id)              → { id, estado }   (pasa a la reserva lo que envió el grupo)
@@ -76,9 +79,13 @@
     verContrato: async function (id, importe) { return llamar('contratoVer', { id: id, importe: importe }); },
     actualizarPresupuesto: async function (id, importe) { return llamar('contratoActualizarPresupuesto', { id: id, importe: importe || 0 }); },
     verComprobante: async function (id) { return llamar('comprobanteVer', { id: id }); },
+    verComprobantePago: async function (id) { return llamar('comprobantePagoVer', { id: id }); },
+    archivarDocumento: async function (id, tipo, pdf, importe) { return llamar('archivarDocumento', { id: id, tipo: tipo, pdf: pdf, importe: importe == null ? '' : importe }); },
     leerFirma: async function (enlace) { return llamar('firmaLeer', {}, String(enlace || '')); },
     enviarFirma: async function (enlace, datos) { return llamar('firmaEnviar', datos || {}, String(enlace || '')); },
     adjuntarComprobante: async function (enlace, datos) { return llamar('firmaComprobante', datos || {}, String(enlace || '')); },
+    archivarFirma: async function (enlace, pdf) { return llamar('firmaArchivo', { pdf: pdf }, String(enlace || '')); },
+    adjuntarComprobantePago: async function (enlace, datos) { return llamar('firmaComprobantePago', datos || {}, String(enlace || '')); },
     anotar: async function (id, tipo, texto) { return llamar('anotar', { id: id, tipo: tipo, texto: texto || '' }); },
     prepararFormulario: async function (id) { return llamar('formularioEnlace', { id: id }); },
     aplicarFormulario: async function (id) { return llamar('formularioAplicar', { id: id }); },

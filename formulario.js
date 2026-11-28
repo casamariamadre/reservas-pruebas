@@ -61,8 +61,7 @@
     var r = INFO.reserva, e = INFO.enviado, g = r.grupoDatos || {};
     if (e) { F = JSON.parse(JSON.stringify(e)); F.servMap = {}; (e.servicios || []).forEach(function (x) { F.servMap[x.fecha + '|' + x.servicio] = x.total; }); F.salaSet = {}; (e.salas || []).forEach(function (x) { F.salaSet[x.fecha + '|' + x.sala] = true; }); F.hayAlergias = (e.alergias || []).length > 0; F.alergias = F.alergias || [];
       F.contacto = Object.assign({ responsable: r.responsable || '', telefono: r.telefono || '', email: r.email || '' }, F.contacto || {});
-      F.habitaciones = Object.assign({ matrimonios: 0, comparten: 0, individual: 0, literas: 0, movilidad: 0, observaciones: '' }, F.habitaciones || {});
-      if (F.habitaciones.movilidad) { F.habitaciones.comparten += F.habitaciones.movilidad; F.habitaciones.movilidad = 0; }
+      F.habitaciones = Object.assign({ matrimonios: 0, comparten: 0, individual: 0, literas: 0, movilidad: 0, observaciones: '' }, F.habitaciones || {}, { matrimonios: 0, comparten: 0, individual: 0, literas: 0, movilidad: 0 });
       F.consentimientos = F.consentimientos || { datos: false, imagenes: false, autorizacion: false };
       iniciarEleccion(e);
       usarGuardado();  // 2.5.4: si ya se aplicó, manda lo guardado después (comidas quitadas, cambios del gestor)
@@ -150,7 +149,7 @@
     return '<div class="card senal-aviso"><div class="card-tit pri">Fianza pendiente</div>' +
       '<div class="hint" style="margin-bottom:6px">Para confirmar la reserva, recuerde abonar la fianza' + (s.enlaceFirma ? ' y adjuntar el comprobante' : '') + ':</div>' +
       (s.importe ? '<div class="pre-fila"><span>Importe</span><b>' + eur(s.importe) + '</b></div>' : '') +
-      (s.iban ? '<div class="pre-fila"><span>Cuenta (IBAN)</span><b>' + esc(s.iban) + '</b></div>' : '') +
+      (s.iban ? '<div class="pre-fila"><span>Cuenta (IBAN)</span><b class="iban">' + esc(s.iban) + '</b></div>' : '') +
       '<div class="pre-fila"><span>Concepto</span><b>' + esc(concepto) + '</b></div>' +
       (s.enlaceFirma ? '<div style="margin-top:8px"><a class="b-enl-firma" href="' + esc(s.enlaceFirma) + '">Ir a la página de presupuesto y condiciones para adjuntar el comprobante ›</a></div>' : '') +
       '</div>';
@@ -266,25 +265,11 @@
   function paso3() {
     if (!aloj()) return '<div><h2>Habitaciones</h2></div><div class="card"><p class="hint" style="margin:0">Esta reserva es sin alojamiento: no hace falta indicar habitaciones. Pulse «Siguiente».</p></div>';
     var h = F.habitaciones;
-    return '<div><h2>Habitaciones</h2><div class="hint">Díganos cómo prefieren repartirse. La Casa asignará las habitaciones concretas.</div></div>' +
-      '<div class="card">' + stepper('matrimonios', h.matrimonios, 'Matrimonios', 'Una habitación doble por pareja') +
-      stepper('comparten', h.comparten, 'Personas que comparten habitación', 'De dos en dos') +
-      stepper('individual', h.individual, 'Personas en habitación individual', 'Según disponibilidad') +
-      stepper('literas', h.literas, 'Jóvenes en literas', 'Habitaciones de 4') + '</div>' +
-      '<div id="reparto">' + htmlReparto() + '</div>' +
+    return '<div><h2>Habitaciones</h2></div>' +
       '<div id="bloquePlano">' + htmlPlanoGrupo() + '</div>' +
       '<div class="card"><label class="f" for="hObs" style="margin-top:0">Observaciones (opcional)</label>' +
-      (F.personas.bebes ? '<div class="hint" style="margin-bottom:6px">' + AVISO_BEBES + '</div>' : '') +
+      '<div class="hint" style="margin-bottom:6px">Indiquen aquí matrimonios, personas con movilidad reducida u otras necesidades.' + (F.personas.bebes ? ' ' + AVISO_BEBES : '') + '</div>' +
       '<textarea id="hObs" maxlength="300">' + esc(h.observaciones || '') + '</textarea></div>';
-  }
-  function htmlReparto() {
-    var h = F.habitaciones, n = h.matrimonios * 2 + h.comparten + h.individual + h.literas, t = personasCama();
-    var caja = n === t
-      ? '<div class="ok-box">✓ ' + n + ' de ' + t + ' personas repartidas</div>'
-      : n > t
-        ? '<div class="err-box">' + n + ' de ' + t + ' personas · sobran ' + (n - t) + '. Revisen los números.</div>'
-        : '<div class="av-box">' + n + ' de ' + t + ' personas · faltan ' + (t - n) + '.</div>';
-    return caja + (F.personas.bebes ? '<div class="hint" style="margin-top:6px">Los niños de 0 a ' + (aj('edad.gratis_hasta') || 4) + ' años no se cuentan aquí.</div>' : '');
   }
 
   function calculo() {
@@ -341,8 +326,8 @@
       '<b>Personas:</b> ' + p.adultos + ' adultos' + (p.ninos ? ' · ' + p.ninos + ' niños' : '') + (p.bebes ? ' · ' + p.bebes + ' de 0 a ' + (aj('edad.gratis_hasta') || 4) + ' años' : '') + '<br>' +
       '<b>Servicios:</b> ' + (serv.join(' · ') || '—') + '<br>' +
       '<b>Salas:</b> ' + (Object.keys(salas).map(function (k) { return k.toLowerCase() + ' (' + salas[k].join(', ') + ')'; }).join(', ') || '—') + '<br>' +
-      (aloj() ? '<b>Habitaciones:</b> ' + (hab.join(', ') || '—') + '<br>' +
-        (elec.length ? '<b>Habitaciones elegidas:</b> ' + elec.map(function (a) { return a.habitacion + ' (' + a.personas + ')'; }).join(', ') + '<br>' : '') : '') +
+      (aloj() ? '<b>Habitaciones:</b> ' + (elec.length ? elec.map(function (a) { return a.habitacion + ' (' + a.personas + ')'; }).join(', ') : 'sin indicar (reparte la Casa)') + '<br>' +
+        (h.observaciones ? '<b>Observaciones:</b> ' + esc(h.observaciones) + '<br>' : '') : '') +
       '<b>Alergias:</b> ' + (al.length ? al.map(function (a, i) { return letra(i) + ': ' + a.alergenos.concat(a.otras ? [a.otras] : []).join(', '); }).join(' · ') : 'ninguna') + '<br>' +
       '</div>' + htmlPresupuesto() +
       // 2.1.0: sin casillas; solo la información básica de protección de datos y un enlace a la completa
@@ -367,6 +352,7 @@
     }
     if (paso === 3) {
       if ($('#hObs')) F.habitaciones.observaciones = $('#hObs').value.trim();
+      F.habitaciones.matrimonios = 0; F.habitaciones.comparten = 0; F.habitaciones.individual = 0; F.habitaciones.literas = 0; F.habitaciones.movilidad = 0;
       F.habitaciones.eleccion = listaEleccion();
     }
   }
@@ -416,10 +402,6 @@
           else if (F.alergias.length > 1) F.alergias.pop();
           return pintar();
         }
-        F.habitaciones[k] = num(F.habitaciones[k] + d);
-        if (k === 'matrimonios') $('#o_' + k).innerHTML = textoMatrimonios(F.habitaciones[k]);
-        else $('#o_' + k).textContent = F.habitaciones[k];
-        $('#reparto').innerHTML = htmlReparto();
       };
     });
     $$('[data-al]').forEach(function (b) {
@@ -446,7 +428,10 @@
     var pos = serviciosPosibles(), servicios = [], salas = [];
     Object.keys(F.servMap).forEach(function (k) { if (!pos[k]) return; var x = k.split('|'); if (F.servMap[k]) servicios.push({ fecha: x[0], servicio: x[1], total: F.servMap[k] }); });
     Object.keys(F.salaSet).forEach(function (k) { if (F.salaSet[k]) { var x = k.split('|'); salas.push({ fecha: x[0], sala: x[1] }); } });
-    if (aloj()) F.habitaciones.eleccion = listaEleccion();
+    if (aloj()) {
+      F.habitaciones.matrimonios = 0; F.habitaciones.comparten = 0; F.habitaciones.individual = 0; F.habitaciones.literas = 0; F.habitaciones.movilidad = 0;
+      F.habitaciones.eleccion = listaEleccion();
+    }
     var datos = { contacto: F.contacto, grupo: F.grupo, personas: F.personas, servicios: servicios, salas: salas,
       habitaciones: aloj() ? F.habitaciones : {}, alergias: F.hayAlergias ? F.alergias : [], consentimientos: cs };
     var b = $('#bSig'); b.disabled = true; b.textContent = 'Enviando…';

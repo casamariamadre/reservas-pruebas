@@ -1361,3 +1361,78 @@ body[data-vista="reparto"] main {
 .rep-asig-linea b {
   color: var(--texto);
 }
+
+/* ===================== v2.6.2 · IBAN en una línea, reparto sin Uso, entidad plegada y PDF al archivo ===================== */
+.iban {
+  white-space: nowrap;
+}
+.rep-res-linea {
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.rep-res-linea .ok {
+  color: var(--ok);
+  font-weight: 700;
+}
+.rep-res-linea.mal,
+.rep-res-linea .mal {
+  color: #B42318;
+  font-weight: 700;
+}
+.sv-entidad {
+  margin: 4px 0 12px;
+  border: 1.5px solid var(--linea);
+  border-radius: 12px;
+  background: var(--fondo);
+}
+.sv-entidad > summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 11px 12px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--pri);
+}
+.sv-entidad > summary::-webkit-details-marker { display: none; }
+.sv-entidad[open] > summary { border-bottom: 1px solid var(--linea); }
+.sv-ent-flecha { font-size: 1.25rem; line-height: 1; transition: transform .15s; flex: none; }
+.sv-entidad[open] .sv-ent-flecha { transform: rotate(90deg); }
+.sv-entidad-cuerpo { padding: 10px 12px 2px; }
+@media print {
+  .hoja-barra .js-volver { display: none !important; }
+}
+/* Maquetación A4 limpia para los PDF archivados en segundo plano con html2pdf */
+.pdf-archivo {
+  background: #ffffff;
+  color: #1a1a1a;
+  padding: 0;
+  margin: 0;
+}
+.pdf-archivo .hoja-doc {
+  box-shadow: none !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  font-size: 11.5pt !important;
+  line-height: 1.4 !important;
+  color: #1a1a1a !important;
+  background: #ffffff !important;
+}
+.pdf-archivo .hd-cab { flex-wrap: nowrap; }
+.pdf-archivo .hd-tit { align-items: flex-end !important; text-align: right !important; }
+.pdf-archivo .hd-datos { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+.pdf-archivo .hd-fin { flex-wrap: nowrap !important; }
+.pdf-archivo .hd-casa,
+.pdf-archivo .hd-tit > div { font-size: 16pt !important; }
+.pdf-archivo .hoja-doc h4 { font-size: 13pt !important; margin: 13px 0 5px !important; }
+.pdf-archivo .hd-cond,
+.pdf-archivo .hd-pie { font-size: 10.5pt !important; line-height: 1.45 !important; }
+.pdf-archivo .contrato-doc { font-size: 11.5pt !important; }
