@@ -1465,3 +1465,94 @@ body[data-vista="reparto"] main {
   line-height: 1.4;
   margin: 8px 0 12px;
 }
+
+/* ===================== v2.6.5 · Plano de solo lectura en Formulario recibido y ajuste a 360 px sin desplazar ===================== */
+.plano {
+  overflow: hidden;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding-bottom: 0;
+}
+.plano .plano-fila {
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 1.5px;
+  width: 100%;
+  min-width: 0;
+}
+.plano .pasillo {
+  min-width: 0;
+  font-size: clamp(10px, 0.68rem, 12px);
+  letter-spacing: .16em;
+  padding: 4px 0;
+}
+.plano:not(.plano-edit) .hab {
+  padding: 3px 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(10.5px, 0.68rem, 12px);
+  line-height: 1.1;
+}
+.plano:not(.plano-edit) .hab b {
+  font-size: clamp(12px, 0.78rem, 14px);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.plano:not(.plano-edit) .hab span:not(.hab-x) {
+  display: block;
+  font-size: clamp(10px, 0.65rem, 11.5px);
+  letter-spacing: -0.4px;
+  line-height: 1.1;
+}
+.plano:not(.plano-edit) .hab.vacia {
+  background: #FFFFFF;
+  border-color: #D6D0C8;
+}
+.plano:not(.plano-edit) .hab.vacia span:not(.hab-x) {
+  color: var(--texto-2);
+}
+.plano:not(.plano-edit) .hab.llena span:not(.hab-x) {
+  color: #164E2D;
+  font-weight: 700;
+}
+.plano:not(.plano-edit) .hab.usada span:not(.hab-x) {
+  color: var(--pri);
+  font-weight: 700;
+}
+.plano:not(.plano-edit) .hab.esc {
+  padding: 2px 1px;
+  font-size: 9.5px;
+  line-height: 1.05;
+  letter-spacing: -0.3px;
+  word-break: break-word;
+}
+.fr-plano-wrap {
+  margin: 2px 0 8px;
+}
+.tarjeta.fr-hab-card {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+@media (max-width: 480px) {
+  .tarjeta.fr-hab-card { padding: 14px 6px; }
+  .tarjeta.fr-hab-card > h2,
+  .tarjeta.fr-hab-card > .dato,
+  .tarjeta.fr-hab-card > .aviso-ocre,
+  .tarjeta.fr-hab-card .leyenda {
+    margin-left: 8px;
+    margin-right: 8px;
+  }
+  .apartado[data-ap="habitaciones"] > .ap-cuerpo { padding: 0 6px 14px; }
+  .apartado[data-ap="habitaciones"] > .ap-cuerpo > :not(.plano) {
+    margin-left: 8px;
+    margin-right: 8px;
+  }
+}

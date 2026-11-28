@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.6.4';
-  var VERSION_FECHA = '28/11/2026';
+  var VERSION = '2.6.5';
+  var VERSION_FECHA = '29/11/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false };
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -710,11 +710,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var map = {}, oc = r ? ocupadasPorOtras(r) : {};
     (asig || []).forEach(function (a) { map[a.habitacion] = a.personas; });
     function celda(x) {
-      if (typeof x === 'string') return '<div class="hab esc"' + (x === 'ESCALERAS' ? ' style="grid-column:span 2"' : '') + '>' + x + '</div>';
+      if (typeof x === 'string') {
+        var et = x === 'ESCALERAS' ? 'ESCAL.' : 'ESC.';
+        return '<div class="hab esc"' + (x === 'ESCALERAS' ? ' style="grid-column:span 2"' : '') + ' title="' + esc(x) + '">' + et + '</div>';
+      }
       var h = hab(x); if (!h) return '<div class="hab"></div>';
       var p = map[x] || 0, noDisp = h.estado !== 'Disponible' || !!oc[x];
-      var cls = noDisp ? 'cerrada no-disp' : p >= h.capacidad ? 'llena' : p > 0 ? 'usada' : '';
-      return '<div class="hab ' + cls + '"><b>' + x + '</b>' + (noDisp ? '—<span class="hab-x" aria-hidden="true">✕</span>' : p + '/' + h.capacidad) + '</div>';
+      var cls = noDisp ? 'cerrada no-disp' : p >= h.capacidad ? 'llena' : p > 0 ? 'usada' : 'vacia';
+      return '<div class="hab ' + cls + '"><b>' + x + '</b><span>' + (noDisp ? '—' : p + '/' + h.capacidad) + '</span>' + (noDisp ? '<span class="hab-x" aria-hidden="true">✕</span>' : '') + '</div>';
     }
     return '<div class="plano"><div class="plano-fila">' + PLANO_SUP.map(celda).join('') + '</div>' +
       '<div class="pasillo">PASILLO</div><div class="plano-fila">' + PLANO_INF.map(celda).join('') + '</div></div>' +
@@ -2339,6 +2342,19 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var txtElec = elecForm.length
       ? elecForm.map(function (a) { return a.habitacion + ' (' + a.personas + ')'; }).join(', ') + ' · ' + paxElec + (paxElec === 1 ? ' persona' : ' personas')
       : 'No eligieron habitaciones';
+    var planoFormHtml = '', avisoNoLibresHtml = '';
+    if (tipo(r) === 'Alojamiento' && elecForm.length) {
+      var ocForm = ocupadasPorOtras(r), noLibForm = [];
+      elecForm.forEach(function (a) {
+        var hHab = hab(a.habitacion);
+        if (!hHab || hHab.estado !== 'Disponible' || ocForm[a.habitacion]) noLibForm.push(a.habitacion);
+      });
+      planoFormHtml = '<div class="fr-plano-wrap">' + plano(elecForm, r) + '</div>';
+      if (noLibForm.length) {
+        var listaHab = noLibForm.length === 1 ? String(noLibForm[0]) : noLibForm.slice(0, -1).join(', ') + ' y ' + noLibForm[noLibForm.length - 1];
+        avisoNoLibresHtml = '<div class="aviso-ocre">' + esc(noLibForm.length === 1 ? 'La hab. ' + listaHab + ' ya no está libre' : 'Las hab. ' + listaHab + ' ya no están libres') + '</div>';
+      }
+    }
     vista.innerHTML = botonVolver() +
       '<div class="tarjeta"><h2>' + esc(r.grupo) + '</h2><p class="sub" style="margin:-6px 0 0">Recibido el ' + marcaCorta(f.enviadoEl) + ' · estado: <b>' + esc(f.estado) + '</b></p>%%RESUMEN%%</div>' +
       '<div class="tarjeta"><h2>Personas</h2>' +
@@ -2359,7 +2375,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         return '<div class="dato"><span>' + esc(diaCorto(t)) + '</span><span>' + esc((porSv[t] || []).join(' · ')) + (salas[t] ? '<br><small class="sub">' + esc(salas[t].join(', ')) + '</small>' : '') + '</span></div>';
       }).join('') : '<p class="sub">Sin servicios.</p>') +
       (r.servicios && r.servicios.length ? '<p class="sub" style="margin:8px 0 0;font-size:13px">Al aplicar se sustituyen los servicios que tiene ahora la reserva.</p>' : '') + '</div>' +
-      (tipo(r) === 'Alojamiento' ? '<div class="tarjeta"><h2>Habitaciones</h2>' +
+      (tipo(r) === 'Alojamiento' ? '<div class="tarjeta' + (elecForm.length ? ' fr-hab-card' : '') + '"><h2>Habitaciones</h2>' +
+        planoFormHtml + avisoNoLibresHtml +
         '<div class="dato"><span>Habitaciones que proponen</span><span>' + esc(txtElec) + '</span></div>' +
         (h.observaciones ? fila('Observaciones', h.observaciones) : '') + '</div>' : '') +
       '<div class="tarjeta"><h2>Alergias</h2>' + ((d.alergias || []).length ? d.alergias.map(function (a) {
