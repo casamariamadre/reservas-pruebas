@@ -152,34 +152,61 @@
     if (totalPax(pax)) e.huecos.forEach(function (h) { if (h.servicio !== 'Noche' && ED.quitadas[h.fecha + '|' + h.servicio]) return; lista.push({ servicio: h.servicio, adultos: pax.adultos, ninos: pax.ninos }); });
     function precio(k) { var v = String(pr[k] == null ? '' : pr[k]).replace(',', '.').trim(); return v === '' || isNaN(+v) ? null : +v; }
     function r2(n) { return Math.round(n * 100) / 100; }
-    var lineas = [], total = 0, consultar = false;
-    [['Desayuno', 'desayuno', 'Desayunos'], ['Comida', 'comida', 'Comidas'], ['Cena', 'cena', 'Cenas'], ['Noche', 'noche', 'Alojamiento']].forEach(function (c) {
-      var pa = precio('precio.adulto.' + c[1]), pn = precio('precio.nino.' + c[1]), imp = 0, hay = false;
-      lista.forEach(function (x) { if (x.servicio !== c[0]) return; hay = true; if ((x.adultos && pa == null) || (x.ninos && pn == null)) consultar = true; imp += x.adultos * (pa || 0) + x.ninos * (pn || 0); });
-      if (hay) { lineas.push({ txt: c[2], imp: r2(imp) }); total += imp; }
-    });
+    var lineas = [], total = 0, consultar = false, hayEspacios = false; // 2.7.1
+    // 2.6.9: precio cerrado por persona y noche (sustituye a comidas, alojamiento y salas)
+    var ca = precio('cerrado.adulto'), cn = precio('cerrado.nino'), esCerrado = ca != null || cn != null; // 2.7.1
+    if (esCerrado) {
+      var na = 0, nn = 0;
+      lista.forEach(function (x) { if (x.servicio === 'Noche') { na += x.adultos || 0; nn += x.ninos || 0; } });
+      var linC = function (txt, u, p) {
+        if (!u) return;
+        if (p == null) { consultar = true; lineas.push({ txt: txt + ' (' + pl(u, 'noche', 'noches') + ')', imp: null }); return; }
+        lineas.push({ txt: txt + ' (' + pl(u, 'noche', 'noches') + ' × ' + eurosC(p) + ')', imp: r2(u * p) }); total += u * p;
+      };
+      linC('Precio cerrado · adultos', na, ca);
+      linC('Precio cerrado · niños', nn, cn);
+    } else {
+      [['Desayuno', 'desayuno', 'Desayunos'], ['Comida', 'comida', 'Comidas'], ['Cena', 'cena', 'Cenas'], ['Noche', 'noche', 'Alojamiento']].forEach(function (c) {
+        var pa = precio('precio.adulto.' + c[1]), pn = precio('precio.nino.' + c[1]), imp = 0, hay = false;
+        lista.forEach(function (x) { if (x.servicio !== c[0]) return; hay = true; if ((x.adultos && pa == null) || (x.ninos && pn == null)) consultar = true; imp += x.adultos * (pa || 0) + x.ninos * (pn || 0); });
+        if (hay) { lineas.push({ txt: c[2], imp: r2(imp) }); total += imp; }
+      });
+    }
+    // 2.7.1: espacios marcados (su precio si tiene; «incluido» con precio cerrado; «a consultar» si no tiene precio)
     [['Salón', 'salon'], ['Salas', 'salas'], ['Capilla', 'capilla'], ['Garaje', 'garaje']].forEach(function (c) {
       var dias = (e.fijas || []).filter(function (x) { return x.servicio === c[0]; }).length; if (!dias) return;
+      hayEspacios = true;
       var p = precio('precio.' + c[1]), txt = c[0] + ' (' + dias + (dias === 1 ? ' día' : ' días') + ')';
-      if (p == null) { consultar = true; lineas.push({ txt: txt, imp: null }); } else { lineas.push({ txt: txt, imp: r2(dias * p) }); total += dias * p; }
+      if (p != null) { lineas.push({ txt: txt, imp: r2(dias * p) }); total += dias * p; }
+      else if (esCerrado) { lineas.push({ txt: txt, imp: 0, incluido: true }); }
+      else { consultar = true; lineas.push({ txt: txt, imp: null }); }
     });
     function paga(edad) { return ['desayuno', 'comida', 'cena', 'noche'].some(function (k) { return (precio('precio.' + edad + '.' + k) || 0) > 0; }); }
-    var pagantes = (paga('adulto') ? pax.adultos : 0) + (paga('nino') ? pax.ninos : 0);
+    var pagantes = esCerrado ? (((ca || 0) > 0 ? pax.adultos : 0) + ((cn || 0) > 0 ? pax.ninos : 0))
+      : ((paga('adulto') ? pax.adultos : 0) + (paga('nino') ? pax.ninos : 0)); // 2.7.1
     total = r2(total);
     return { personas: { adultos: pax.adultos, ninos: pax.ninos, bebes: pax.bebes }, total: total, lineas: lineas, pagantes: pagantes,
-      porPersona: pagantes ? r2(total / pagantes) : 0, consultar: consultar, gratisHasta: pr['edad.gratis_hasta'] || 4 };
+      porPersona: pagantes ? r2(total / pagantes) : 0, consultar: consultar, hayEspacios: hayEspacios, gratisHasta: pr['edad.gratis_hasta'] || 4, cerrado: esCerrado || undefined }; // 2.7.1
+  }
+  /** 2.6.9: mismo formato que euros_ de la Casa («95 €», «50,50 €»). */
+  function eurosC(v) {
+    var n = Math.round((Number(v) || 0) * 100) / 100, e = Math.floor(n), c = Math.round((n - e) * 100);
+    return String(e).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (c ? ',' + (c < 10 ? '0' : '') + c : '') + ' €';
   }
   function resumenActual() { return ED ? resumenLocal() : INFO.resumen; }
-  var SIN_PAX = 'Sin número de personas no se puede hacer el presupuesto. Se actualizará al confirmar los detalles, un mes antes de la llegada.';
+  var SIN_PAX = 'Sin número de personas no se puede hacer el presupuesto. Se actualizará al confirmar los detalles, antes de la llegada.';
   /** Las líneas del presupuesto (también para el PDF). */
   function htmlResumen(R, enDoc) {
     var p = R && R.personas;
     if (!R || !totalPax(p)) return '<p class="hint" style="margin:0">' + SIN_PAX + '</p>';
-    return '<div class="pre-pers"><b>' + pl(totalPax(p), 'persona', 'personas') + '</b> · ' + pl(p.adultos, 'adulto', 'adultos') + ' · ' + pl(p.ninos, 'niño', 'niños') + ' · ' + pl(p.bebes, 'bebé', 'bebés') + '</div>' +
-      (R.lineas || []).map(function (l) { return '<div class="pre-fila"><span>' + esc(l.txt) + '</span><b>' + (l.imp == null ? 'a consultar' : eur(l.imp)) + '</b></div>'; }).join('') +
-      '<div class="pre-fila pre-total"><span><b>Total previsto</b></span><b>' + eur(R.total) + '</b></div>' +
+    var notaEsp = !R.hayEspacios ? '* Sin incluir el uso de espacios (salón, salas, capilla, garaje).'
+      : (R.consultar ? '* Sin incluir los conceptos «a consultar».' : ''); // 2.7.1
+    return '<div class="pre-pers"><b>' + pl(totalPax(p), 'persona', 'personas') + '</b> · ' + pl(p.adultos, 'adulto', 'adultos') + (p.ninos ? ' · ' + pl(p.ninos, 'niño', 'niños') : '') + (p.bebes ? ' · ' + pl(p.bebes, 'bebé', 'bebés') : '') + '</div>' +  // 2.6.11
+      (R.lineas || []).map(function (l) { return '<div class="pre-fila"><span>' + esc(l.txt) + '</span><b>' + (l.incluido ? 'incluido' : (l.imp == null ? 'a consultar' : eur(l.imp))) + '</b></div>'; }).join('') + // 2.7.1
+      '<div class="pre-fila pre-total"><span><b>Total previsto' + (notaEsp ? '*' : '') + '</b></span><b>' + eur(R.total) + '</b></div>' + // 2.7.1
       '<div class="pre-fila"><span>Total por persona' + (R.pagantes !== totalPax(p) ? ' <span class="hint">(entre ' + R.pagantes + ' que pagan)</span>' : '') + '</span><b>' + (R.pagantes ? eur(R.porPersona) : '—') + '</b></div>' +
-      '<div class="hint" style="margin:4px 0 6px">Es una estimación' + (R.consultar ? ' (algún precio, a consultar)' : '') + '. Un mes antes se actualizará este presupuesto.' + (p.bebes ? ' Los bebés (0 a ' + esc(R.gratisHasta || 4) + ' años) no pagan.' : '') + '</div>';
+      (notaEsp ? '<div class="hint" style="margin:4px 0 0">' + esc(notaEsp) + '</div>' : '') + // 2.7.1
+      '<div class="hint" style="margin:4px 0 6px">Es una estimación. Se actualizará antes de la llegada.' + (p.bebes ? ' Los bebés (0 a ' + esc(R.gratisHasta || 4) + ' años) no pagan.' : '') + '</div>'; // 2.7.1
   }
   function stepper(k, v, tit) {
     var et = tit.replace(/<[^>]+>/g, '').replace(/"/g, '');
@@ -189,9 +216,13 @@
   function htmlEditar() {
     var e = INFO.editable, pr = e.precios || {}, g = pr['edad.gratis_hasta'] || 4, ad = pr['edad.adulto_desde'] || 9;
     var html = '<div class="pre-edit"><div class="hint" style="margin-bottom:4px">¿Cuántas personas vendrán? Solo el número.</div>' +
-      stepper('adultos', ED.pax.adultos, 'Adultos <span class="hint">(desde ' + esc(ad) + ' años)</span>') +
-      stepper('ninos', ED.pax.ninos, 'Niños <span class="hint">(' + (+g + 1) + ' a ' + (+ad - 1) + ' años)</span>') +
-      stepper('bebes', ED.pax.bebes, 'Bebés <span class="hint">(0 a ' + esc(g) + ' años, gratis)</span>');
+      stepper('adultos', ED.pax.adultos, 'Adultos <span class="hint">(desde ' + esc(ad) + ' años)</span>');
+    // 2.6.11: niños y bebés solo si hay menores (abierto si ya hay alguno)
+    if (ED.pax.ninos || ED.pax.bebes) ED.menores = true; else if (ED.menores == null) ED.menores = false;
+    html += '<div style="font-size:14px;margin-top:10px">¿Hay menores de ' + esc(ad) + ' años en el grupo?</div>' +
+      '<div class="seg"><button type="button" data-pmen="no" class="' + (ED.menores ? '' : 'on') + '">No</button><button type="button" data-pmen="si" class="' + (ED.menores ? 'on' : '') + '">Sí</button></div>' +
+      (ED.menores ? stepper('ninos', ED.pax.ninos, 'Niños <span class="hint">(' + (+g + 1) + ' a ' + (+ad - 1) + ' años)</span>') +
+      stepper('bebes', ED.pax.bebes, 'Bebés <span class="hint">(0 a ' + esc(g) + ' años, gratis)</span>') : '');
     var comidas = e.huecos.filter(function (h) { return h.servicio !== 'Noche'; });
     if (totalPax(ED.pax) && comidas.length) {
       var porDia = {}; comidas.forEach(function (h) { (porDia[h.fecha] = porDia[h.fecha] || []).push(h.servicio); });
@@ -219,13 +250,30 @@
   function avisoEstimacion() {
     if (avisoVisto) return; avisoVisto = true;
     var m = document.createElement('div'); m.className = 'fg-modal';
-    m.innerHTML = '<div class="fg-modal-caja"><p><b>Es una estimación.</b></p><p>Un mes antes se actualizará este presupuesto.</p><button type="button" class="b-pri">Entendido</button></div>';
+    m.innerHTML = '<div class="fg-modal-caja"><p><b>Es una estimación.</b></p><p>Se actualizará antes de la llegada.</p><button type="button" class="b-pri">Entendido</button></div>';
     document.body.appendChild(m);
     m.querySelector('button').onclick = function () { m.remove(); };
+  }
+  /** 2.6.11: ventana de confirmación (botón / Volver). */
+  function preguntar(texto, boton, si) {
+    var m = document.createElement('div'); m.className = 'fg-modal';
+    m.innerHTML = '<div class="fg-modal-caja"><p>' + esc(texto) + '</p><button type="button" class="b-pri" data-r="1">' + esc(boton) + '</button>' +
+      '<button type="button" class="b-sec-modal" data-r="0">Volver</button></div>';
+    document.body.appendChild(m);
+    m.onclick = function (e) { var b = e.target.closest('[data-r]'); if (!b && e.target !== m) return; m.remove(); if (b && b.dataset.r === '1') si(); };
   }
   function enlazarPresupuesto() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-px]'), function (b) {
       b.onclick = function () { var k = b.dataset.px; ED.tocado = true; ED.pax[k] = Math.max(0, Math.min(999, (ED.pax[k] || 0) + (+b.dataset.d))); repintarPresupuesto(); avisoEstimacion(); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-pmen]'), function (b) {  // 2.6.11
+      b.onclick = function () {
+        if (b.dataset.pmen === 'si') { ED.menores = true; return repintarPresupuesto(); }
+        if (!ED.pax.ninos && !ED.pax.bebes) { ED.menores = false; return repintarPresupuesto(); }
+        preguntar('Se pondrán a 0 los niños y los bebés. ¿Seguro?', 'Poner a 0', function () {
+          ED.tocado = true; ED.pax.ninos = 0; ED.pax.bebes = 0; ED.menores = false; repintarPresupuesto(); avisoEstimacion();
+        });
+      };
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-cm]'), function (b) {
       b.onclick = function () { var k = b.dataset.cm; ED.tocado = true; if (ED.quitadas[k]) delete ED.quitadas[k]; else ED.quitadas[k] = true; repintarPresupuesto(); };

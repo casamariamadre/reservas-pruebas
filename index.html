@@ -18,13 +18,21 @@
   <div id="app">
     <div class="franja-pruebas">ENTORNO DE PRUEBAS · los datos no son los reales</div>
     <header class="barra">
+      <a class="icono volver-panel" href="/panel-pruebas/" aria-label="Volver a Casa María Madre" title="Casa María Madre">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h13V10"/><path d="M10 20v-5h4v5"/></svg>
+      </a>
       <div class="barra-titulo">
         <span class="casa" id="tituloCasa">Casa María Madre</span>
         <span class="vista" id="tituloVista"></span>
       </div>
-      <button class="icono" id="btnRecargar" aria-label="Actualizar" hidden>
-        <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
+      <div class="barra-acciones"> <!-- 2.7.1 -->
+        <button class="icono" id="btnBuscar" aria-label="Buscar" title="Buscar" hidden>
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button class="icono" id="btnRecargar" aria-label="Actualizar" hidden>
+          <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
     </header>
     <div id="aviso" class="aviso" hidden></div>
     <main id="vista"></main>

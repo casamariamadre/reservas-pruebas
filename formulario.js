@@ -50,7 +50,7 @@
   function aloj() { return INFO.reserva.tipo === 'Alojamiento'; }
   /** Servicios que caen dentro del horario de la estancia: { 'fecha|servicio': true } */
   function serviciosPosibles() {
-    var r = INFO.reserva, ds = dias(), out = {}, he = r.horaEntrada || '12:00', hs = r.horaSalida || '16:00';
+    var r = INFO.reserva, ds = dias(), out = {}, he = (F && F.horas && F.horas.entrada) || r.horaEntrada || '18:00', hs = (F && F.horas && F.horas.salida) || r.horaSalida || '16:00';  // 2.7.0
     ds.forEach(function (t, i) {
       comidas().forEach(function (c) { if ((t > r.entrada || c[1] >= he) && (t < r.salida || c[1] <= hs)) out[t + '|' + c[0]] = true; });
       if (aloj() && i < ds.length - 1) out[t + '|Noche'] = true;
@@ -59,7 +59,7 @@
   }
   function preparar() {
     var r = INFO.reserva, e = INFO.enviado, g = r.grupoDatos || {};
-    if (e) { F = JSON.parse(JSON.stringify(e)); F.servMap = {}; (e.servicios || []).forEach(function (x) { F.servMap[x.fecha + '|' + x.servicio] = x.total; }); F.salaSet = {}; (e.salas || []).forEach(function (x) { F.salaSet[x.fecha + '|' + x.sala] = true; }); F.hayAlergias = (e.alergias || []).length > 0; F.alergias = F.alergias || [];
+    if (e) { F = JSON.parse(JSON.stringify(e)); prepararHoras(e); F.servMap = {}; (e.servicios || []).forEach(function (x) { F.servMap[x.fecha + '|' + x.servicio] = x.total; }); F.salaSet = {}; (e.salas || []).forEach(function (x) { F.salaSet[x.fecha + '|' + x.sala] = true; }); F.hayAlergias = (e.alergias || []).length > 0; F.alergias = F.alergias || [];
       F.contacto = Object.assign({ responsable: r.responsable || '', telefono: r.telefono || '', email: r.email || '' }, F.contacto || {});
       F.habitaciones = { observaciones: (F.habitaciones && F.habitaciones.observaciones) || '', eleccion: [] };
       F.consentimientos = F.consentimientos || { datos: false, imagenes: false, autorizacion: false };
@@ -76,10 +76,33 @@
       hayAlergias: null, alergias: [],
       consentimientos: { datos: false, imagenes: false, autorizacion: false }
     };
+    prepararHoras(null);
     iniciarEleccion(null);
     (r.servicios || []).forEach(function (x) { if (INFO.salas.indexOf(x.servicio) >= 0) F.salaSet[x.fecha + '|' + x.servicio] = true; });
     if (!usarGuardado()) rellenarServicios();
   }
+  /** 2.7.0: hora de llegada y de salida. Salen las de la reserva (o las que ya envió el grupo); hay que confirmarlas o cambiarlas. */
+  function prepararHoras(e) {
+    var r = INFO.reserva, h = e && e.horas;
+    F.horas = { entrada: (h && h.entrada) || r.horaEntrada || '18:00', salida: (h && h.salida) || r.horaSalida || '16:00' };
+    F.horasOk = !!(h && h.entrada && h.salida);
+  }
+  function horaOk(v) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v || '')); }
+  function horasValidas() {
+    var r = INFO.reserva, h = F.horas;
+    return horaOk(h.entrada) && horaOk(h.salida) && (r.salida + 'T' + h.salida) > (r.entrada + 'T' + h.entrada);
+  }
+  var avisoHorasVisto = false;
+  function avisoHoras(extra) {
+    var m = document.createElement('div'); m.className = 'fg-modal';
+    m.innerHTML = '<div class="fg-modal-caja"><p><b>Hora de llegada y de salida</b></p><p>Es <b>totalmente necesario</b> indicar la hora de llegada y la de salida, porque <b>determinan las comidas</b> que se preparan.</p>' +
+      (extra ? '<p>' + esc(extra) + '</p>' : '<p>Revísenlas y confírmenlas, o cámbienlas si no son así.</p>') + '<button type="button" class="b-pri">Entendido</button></div>';
+    document.body.appendChild(m);
+    m.querySelector('button').onclick = function () { m.remove(); var x = $('#hLleg'); if (x && extra) x.focus(); };
+  }
+  /** 2.7.0: pasos que se ven (sin alojamiento no hay paso de habitaciones). */
+  function pasosVisibles() { return aloj() ? [1, 2, 3, 4] : [1, 2, 4]; }
+
   function tienePlano() { return !!(aloj() && INFO && INFO.plano && Array.isArray(INFO.plano.habitaciones) && INFO.plano.habitaciones.length); }
   function habPlano(n) {
     if (!tienePlano()) return null;
@@ -154,16 +177,25 @@
   }
 
   function pintar() {
-    $('#fgPaso').textContent = 'Paso ' + paso + ' de 4';
+    var pv = pasosVisibles(), iv = pv.indexOf(paso);  // 2.7.0
+    $('#fgPaso').textContent = 'Paso ' + (iv + 1) + ' de ' + pv.length;
     $('#fgBarra').hidden = false;
-    $$('#fgBarra span').forEach(function (s, i) { s.classList.toggle('on', i < paso); });
+    $$('#fgBarra span').forEach(function (s, i) { s.hidden = i >= pv.length; s.classList.toggle('on', i <= iv); });
     vista.innerHTML = [null, paso1, paso2, paso3, paso4][paso]();
     pie.hidden = false;
     pie.innerHTML = (paso > 1 ? '<button type="button" class="b-sec" id="bAtras">Atrás</button>' : '') +
       '<button type="button" class="b-pri" id="bSig">' + (paso < 4 ? 'Siguiente' : 'Enviar a la Casa') + '</button>';
-    if ($('#bAtras')) $('#bAtras').onclick = function () { leer(); paso--; pintar(); window.scrollTo(0, 0); };
-    $('#bSig').onclick = function () { leer(); if (paso < 4) { paso++; pintar(); window.scrollTo(0, 0); } else enviar(); };
+    if ($('#bAtras')) $('#bAtras').onclick = function () { leer(); paso = pv[Math.max(0, iv - 1)]; pintar(); window.scrollTo(0, 0); };
+    $('#bSig').onclick = function () {
+      leer();
+      if (paso === 2) {  // 2.7.0: horas obligatorias y confirmadas
+        if (!horasValidas()) return avisoHoras('La hora de salida debe ser posterior a la de llegada.');
+        if (!F.horasOk) return avisoHoras('Marquen «Confirmo la hora de llegada y la de salida» o cámbienlas.');
+      }
+      if (paso < 4) { paso = pv[iv + 1]; pintar(); window.scrollTo(0, 0); } else enviar();
+    };
     enlazar();
+    if (paso === 2 && !avisoHorasVisto) { avisoHorasVisto = true; avisoHoras(); }
   }
 
   function paso1() {
@@ -198,10 +230,20 @@
     }).join('');
     var cab = '<tr><th></th>' + ds.map(function (t) { return '<th>' + corto(t) + '</th>'; }).join('') + '</tr>';
     var gratis = aj('edad.gratis_hasta') || '4', adulto = aj('edad.adulto_desde') || '9';
+    // 2.6.11: niños y bebés solo si el grupo dice que hay menores (abierto si ya hay alguno)
+    if (F.personas.ninos || F.personas.bebes) F.menores = true; else if (F.menores == null) F.menores = false;
+    var rr = INFO.reserva;
     return '<div><h2>Personas y servicios</h2><div class="hint">Solo número de personas. No necesitamos nombres ni edades.</div></div>' +
+      '<div class="card card-horas"><div class="card-tit pri">Llegada y salida *</div>' +  // 2.7.0
+      '<div class="hint" style="margin-bottom:6px">Imprescindible: según estas horas se preparan las comidas.</div>' +
+      '<div class="horas-fila"><label class="f" for="hLleg">Llegada · ' + corto(rr.entrada) + '</label><input id="hLleg" type="time" value="' + esc(F.horas.entrada) + '"></div>' +
+      '<div class="horas-fila"><label class="f" for="hSal">Salida · ' + corto(rr.salida) + '</label><input id="hSal" type="time" value="' + esc(F.horas.salida) + '"></div>' +
+      '<label class="conf-horas"><input type="checkbox" id="hConf"' + (F.horasOk ? ' checked' : '') + '> Confirmo la hora de llegada y la de salida</label></div>' +
       '<div class="card">' + stepper('adultos', F.personas.adultos, 'Adultos', 'Desde ' + adulto + ' años') +
-      stepper('ninos', F.personas.ninos, 'Niños de ' + (+gratis + 1) + ' a ' + (+adulto - 1) + ' años') +
-      stepper('bebes', F.personas.bebes, 'Niños de 0 a ' + gratis + ' años', 'Gratis') +
+      '<div style="font-size:14px;margin-top:12px">¿Hay menores de ' + adulto + ' años en el grupo?</div>' +
+      '<div class="seg"><button type="button" data-men="no" class="' + (F.menores ? '' : 'on') + '">No</button><button type="button" data-men="si" class="' + (F.menores ? 'on' : '') + '">Sí</button></div>' +
+      (F.menores ? stepper('ninos', F.personas.ninos, 'Niños de ' + (+gratis + 1) + ' a ' + (+adulto - 1) + ' años') +
+      stepper('bebes', F.personas.bebes, 'Niños de 0 a ' + gratis + ' años', 'Gratis') : '') +
       (F.personas.bebes ? '<div class="hint" style="padding:8px 0 2px">' + AVISO_BEBES + '</div>' : '') + '</div>' +
       '<div class="card"><div class="card-tit">¿Cuántos en cada servicio?</div><div class="hint" style="margin-bottom:6px">Ya está rellenado con el total de personas según el horario' + (F.personas.bebes ? ', <b>incluidos los niños de 0 a ' + gratis + ' años</b>' : '') + '. Cambie solo lo que no sea así.</div>' +
       '<div class="tabla-wrap"><table class="g">' + cab + filas + '</table></div></div>' +
@@ -276,37 +318,78 @@
       '<textarea id="hObs" maxlength="300">' + esc(h.observaciones || '') + '</textarea></div>';
   }
 
+  function precioCerradoForm() { // 2.7.1: precio cerrado de la reserva (solo alojamiento)
+    if (!aloj()) return null;
+    var g = (INFO && INFO.reserva && INFO.reserva.grupoDatos) || {};
+    function n(v) { v = String(v == null ? '' : v).replace('€', '').replace(',', '.').trim(); return v === '' || isNaN(+v) ? null : +v; }
+    var a = n(g.precioAdulto), b = n(g.precioNino);
+    return a == null && b == null ? null : { a: a, n: b };
+  }
+  function eurosC(v) { // 2.7.1
+    var n = Math.round((Number(v) || 0) * 100) / 100, e = Math.floor(n), c = Math.round((n - e) * 100);
+    return String(e).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (c ? ',' + (c < 10 ? '0' : '') + c : '') + ' €';
+  }
   function calculo() {
-    var s = { a: 0, n: 0 }, total = 0, falta = false;
+    var total = 0, falta = false, lineas = [], hayEspacios = false; // 2.7.1
     // Cada casilla es el total; se reparte igual que lo hará la Casa: primero los de 0 a 4 (gratis), luego los niños, el resto adultos.
     var pos = serviciosPosibles();
     var tot = {}; Object.keys(F.servMap).forEach(function (k) { if (!pos[k]) return; var sv = k.split('|')[1]; var v = F.servMap[k] || 0; var be = Math.min(F.personas.bebes, v); var ni = Math.min(F.personas.ninos, v - be);
       tot[sv] = tot[sv] || { a: 0, n: 0, b: 0 }; tot[sv].a += v - be - ni; tot[sv].n += ni; tot[sv].b += be; });
-    [['Desayuno', 'desayuno'], ['Comida', 'comida'], ['Cena', 'cena'], ['Noche', 'noche']].forEach(function (c) {
-      var x = tot[c[0]]; if (!x) return;
-      var pa = precio('precio.adulto.' + c[1]), pn = precio('precio.nino.' + c[1]);
-      if ((x.a && pa == null) || (x.n && pn == null)) falta = true;
-      total += x.a * (pa || 0) + x.n * (pn || 0);
+    var pc = precioCerradoForm(); // 2.7.1
+    if (pc) {
+      var xn = tot.Noche || { a: 0, n: 0 };
+      [['Precio cerrado · adultos', xn.a, pc.a], ['Precio cerrado · niños', xn.n, pc.n]].forEach(function (row) {
+        if (!row[1]) return;
+        if (row[2] == null) { falta = true; lineas.push({ txt: row[0] + ' (' + pl(row[1], 'noche', 'noches') + ')', imp: null }); }
+        else { var imp = Math.round(row[1] * row[2] * 100) / 100; lineas.push({ txt: row[0] + ' (' + pl(row[1], 'noche', 'noches') + ' × ' + eurosC(row[2]) + ')', imp: imp }); total += imp; }
+      });
+    } else {
+      [['Desayuno', 'desayuno', 'Desayunos'], ['Comida', 'comida', 'Comidas'], ['Cena', 'cena', 'Cenas'], ['Noche', 'noche', 'Alojamiento']].forEach(function (c) {
+        var x = tot[c[0]]; if (!x || !(x.a + x.n + x.b)) return;
+        var pa = precio('precio.adulto.' + c[1]), pn = precio('precio.nino.' + c[1]);
+        if ((x.a && pa == null) || (x.n && pn == null)) falta = true;
+        var imp = Math.round((x.a * (pa || 0) + x.n * (pn || 0)) * 100) / 100;
+        lineas.push({ txt: c[2], imp: imp });
+        total += imp;
+      });
+    }
+    // 2.7.1: espacios marcados en el formulario (su precio si tiene; «incluido» con precio cerrado; «a consultar» si no tiene precio)
+    var dsSet = {}; dias().forEach(function (d) { dsSet[d] = true; });
+    [['Salón', 'salon'], ['Salas', 'salas'], ['Capilla', 'capilla'], ['Garaje', 'garaje']].forEach(function (c) {
+      var nDias = 0;
+      Object.keys(F.salaSet || {}).forEach(function (k) {
+        if (!F.salaSet[k]) return;
+        var x = k.split('|');
+        if (x[1] === c[0] && dsSet[x[0]]) nDias++;
+      });
+      if (!nDias) return;
+      hayEspacios = true;
+      var pEsp = precio('precio.' + c[1]), txt = c[0] + ' (' + nDias + (nDias === 1 ? ' día' : ' días') + ')';
+      if (pEsp != null) { var impE = Math.round(nDias * pEsp * 100) / 100; lineas.push({ txt: txt, imp: impE }); total += impE; }
+      else if (pc) { lineas.push({ txt: txt, imp: 0, incluido: true }); }
+      else { falta = true; lineas.push({ txt: txt, imp: null }); }
     });
-    return { total: Math.round(total * 100) / 100, falta: falta, tot: tot };
+    return { total: Math.round(total * 100) / 100, falta: falta, hayEspacios: hayEspacios, lineas: lineas, cerrado: pc, tot: tot }; // 2.7.1
   }
   /** 2.5.3: presupuesto resumido (una línea por servicio, total y total por persona entre los que pagan). */
   function pl(n, s, p) { return n + ' ' + (n === 1 ? s : p); }
   function htmlPresupuesto() {
-    var p = F.personas, c = calculo(), t = c.tot, n = totalPersonas();
+    var p = F.personas, c = calculo(), n = totalPersonas();
     if (!n) return '<div class="card"><div class="card-tit pri">Presupuesto estimado</div><p class="hint" style="margin:0">Sin número de personas no se puede hacer el presupuesto.</p></div>';
-    var filas = [['Desayuno', 'desayuno', 'Desayunos'], ['Comida', 'comida', 'Comidas'], ['Cena', 'cena', 'Cenas'], ['Noche', 'noche', 'Alojamiento']].map(function (k) {
-      var x = t[k[0]]; if (!x) return '';
-      var pa = precio('precio.adulto.' + k[1]), pn = precio('precio.nino.' + k[1]);
-      return '<div class="pre-fila"><span>' + k[2] + '</span><b>' + eur(x.a * (pa || 0) + x.n * (pn || 0)) + '</b></div>';
+    var filas = c.lineas.map(function (l) { // 2.7.1
+      return '<div class="pre-fila"><span>' + esc(l.txt) + '</span><b>' + (l.incluido ? 'incluido' : (l.imp == null ? 'a consultar' : eur(l.imp))) + '</b></div>';
     }).join('');
     function paga(edad) { return ['desayuno', 'comida', 'cena', 'noche'].some(function (k) { return (precio('precio.' + edad + '.' + k) || 0) > 0; }); }
-    var pagan = (paga('adulto') ? p.adultos : 0) + (paga('nino') ? p.ninos : 0);
+    var pagan = c.cerrado ? (((c.cerrado.a || 0) > 0 ? p.adultos : 0) + ((c.cerrado.n || 0) > 0 ? p.ninos : 0))
+      : ((paga('adulto') ? p.adultos : 0) + (paga('nino') ? p.ninos : 0)); // 2.7.1
+    var notaEsp = !c.hayEspacios ? '* Sin incluir el uso de espacios (salón, salas, capilla, garaje).'
+      : (c.falta ? '* Sin incluir los conceptos «a consultar».' : ''); // 2.7.1
     return '<div class="card"><div class="card-tit pri">Presupuesto estimado</div>' +
-      '<div class="pre-pers"><b>' + pl(n, 'persona', 'personas') + '</b> · ' + pl(p.adultos, 'adulto', 'adultos') + ' · ' + pl(p.ninos, 'niño', 'niños') + ' · ' + pl(p.bebes, 'bebé', 'bebés') + '</div>' + filas +
-      '<div class="pre-fila pre-total"><span><b>Total previsto</b></span><b>' + eur(c.total) + '</b></div>' +
+      '<div class="pre-pers"><b>' + pl(n, 'persona', 'personas') + '</b> · ' + pl(p.adultos, 'adulto', 'adultos') + (p.ninos ? ' · ' + pl(p.ninos, 'niño', 'niños') : '') + (p.bebes ? ' · ' + pl(p.bebes, 'bebé', 'bebés') : '') + '</div>' + filas +
+      '<div class="pre-fila pre-total"><span><b>Total previsto' + (notaEsp ? '*' : '') + '</b></span><b>' + eur(c.total) + '</b></div>' + // 2.7.1
       '<div class="pre-fila"><span>Total por persona' + (pagan !== n ? ' <span class="hint">(entre ' + pagan + ' que pagan)</span>' : '') + '</span><b>' + (pagan ? eur(c.total / pagan) : '—') + '</b></div>' +
-      '<div class="hint" style="margin-top:6px">Es una estimación de alojamiento y comidas' + (c.falta ? ' (algún precio, a consultar)' : '') + '; las salas se presupuestan aparte. La Casa le enviará el presupuesto actualizado con estos datos.' + (p.bebes ? ' Los bebés (0 a ' + (aj('edad.gratis_hasta') || 4) + ' años) no pagan.' : '') + '</div></div>';
+      (notaEsp ? '<div class="hint" style="margin-top:4px">' + esc(notaEsp) + '</div>' : '') + // 2.7.1
+      '<div class="hint" style="margin-top:6px">Es una estimación. La Casa le enviará el presupuesto actualizado con estos datos.' + (p.bebes ? ' Los bebés (0 a ' + (aj('edad.gratis_hasta') || 4) + ' años) no pagan.' : '') + '</div></div>'; // 2.7.1
   }
   function paso4() {
     var p = F.personas, c = calculo(), t = c.tot;
@@ -325,6 +408,7 @@
     }
     return '<div><h2>Revisar y enviar</h2><div class="hint">Compruebe el resumen. Podrá corregirlo con este mismo enlace hasta el día de entrada.</div></div>' +
       '<div class="card resumen">' +
+      '<b>Llegada:</b> ' + legible(INFO.reserva.entrada) + ' · ' + esc(F.horas.entrada) + '<br><b>Salida:</b> ' + legible(INFO.reserva.salida) + ' · ' + esc(F.horas.salida) + '<br>' +  // 2.7.0
       '<b>Personas:</b> ' + p.adultos + ' adultos' + (p.ninos ? ' · ' + p.ninos + ' niños' : '') + (p.bebes ? ' · ' + p.bebes + ' de 0 a ' + (aj('edad.gratis_hasta') || 4) + ' años' : '') + '<br>' +
       '<b>Servicios:</b> ' + (serv.join(' · ') || '—') + '<br>' +
       '<b>Salas:</b> ' + (Object.keys(salas).map(function (k) { return k.toLowerCase() + ' (' + salas[k].join(', ') + ')'; }).join(', ') || '—') + '<br>' +
@@ -348,6 +432,7 @@
       F.grupo = { entidad: val('gEnt'), cif: val('gCif'), direccion: val('gDir'), representante: val('gRep'), dni: val('gDni'), cargo: val('gCar') };
     }
     if (paso === 2) {
+      if ($('#hLleg')) { F.horas.entrada = $('#hLleg').value; F.horas.salida = $('#hSal').value; }  // 2.7.0
       $$('[data-sv]').forEach(function (e) { F.servMap[e.dataset.sv] = num(e.value); });
       $$('[data-sala]').forEach(function (e) { F.salaSet[e.dataset.sala] = e.checked; });
       $$('[data-otras]').forEach(function (e) { F.alergias[+e.dataset.otras].otras = e.value.trim(); });
@@ -414,6 +499,34 @@
         }
       };
     });
+    // 2.7.0: al cambiar una hora queda confirmada y se rehace la tabla de comidas (las casillas nuevas, con todo el grupo)
+    ['hLleg', 'hSal'].forEach(function (idh) {
+      var el = $('#' + idh); if (!el) return;
+      el.onchange = function () {
+        var antes = serviciosPosibles();  // con las horas de antes
+        leer();
+        F.horasOk = true;
+        if (!horasValidas()) { pintar(); return avisoHoras('La hora de salida debe ser posterior a la de llegada.'); }
+        var tot = totalPersonas(), ahora = serviciosPosibles();
+        Object.keys(ahora).forEach(function (k) { if (!antes[k] && !F.servMap[k]) F.servMap[k] = tot; });
+        pintar();
+      };
+    });
+    if ($('#hConf')) $('#hConf').onchange = function () { leer(); F.horasOk = this.checked; };
+    $$('[data-men]').forEach(function (b) {  // 2.6.11
+      b.onclick = function () {
+        leer();
+        if (b.dataset.men === 'si') { F.menores = true; return pintar(); }
+        if (!F.personas.ninos && !F.personas.bebes) { F.menores = false; return pintar(); }
+        preguntar('Se pondrán a 0 los niños de ' + ((+aj('edad.gratis_hasta') || 4) + 1) + ' a ' + ((+aj('edad.adulto_desde') || 9) - 1) + ' años y los de 0 a ' + (aj('edad.gratis_hasta') || 4) + '. ¿Seguro?', 'Poner a 0', function () {
+          leer();
+          var antes = totalPersonas();
+          F.personas.ninos = 0; F.personas.bebes = 0; F.menores = false;
+          rellenarServicios(antes);
+          pintar();
+        });
+      };
+    });
     $$('[data-al]').forEach(function (b) {
       b.onclick = function () {
         leer();
@@ -432,6 +545,15 @@
     });
   }
 
+  /** 2.6.11: ventana de confirmación (Volver / botón). */
+  function preguntar(texto, boton, si) {
+    var m = document.createElement('div'); m.className = 'fg-modal';
+    m.innerHTML = '<div class="fg-modal-caja"><p>' + esc(texto) + '</p><button type="button" class="b-pri" data-r="1">' + esc(boton) + '</button>' +
+      '<button type="button" class="b-sec-modal" data-r="0">Volver</button></div>';
+    document.body.appendChild(m);
+    m.onclick = function (e) { var b = e.target.closest('[data-r]'); if (!b && e.target !== m) return; m.remove(); if (b && b.dataset.r === '1') si(); };
+  }
+
   // ---------------- Enviar ----------------
   function enviar() {
     var cs = { informado: true };
@@ -441,7 +563,7 @@
     if (aloj()) {
       F.habitaciones.eleccion = listaEleccion();
     }
-    var datos = { contacto: F.contacto, grupo: F.grupo, personas: F.personas, servicios: servicios, salas: salas,
+    var datos = { contacto: F.contacto, grupo: F.grupo, personas: F.personas, servicios: servicios, salas: salas, horas: F.horas,  // 2.7.0
       habitaciones: aloj() ? F.habitaciones : {}, alergias: F.hayAlergias ? F.alergias : [], consentimientos: cs };
     var b = $('#bSig'); b.disabled = true; b.textContent = 'Enviando…';
     DB.enviarFormulario(TOKEN, datos).then(function () {
