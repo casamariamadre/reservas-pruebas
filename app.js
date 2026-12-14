@@ -876,7 +876,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       txt: cTxt, cq: cCq,
       acc: firmado ? { txt: 'Ver condiciones', fn: function () { ir('contrato/' + idq + '?' + suf('condiciones')); } }
         : { txt: esperaFirma ? 'Reenviar' : 'Enviar para aceptar', fn: function () { enviarContrato(r); } },
-      marcas: [verPre].concat(firmado ? [verAct] : [{ txt: 'Firmado en papel', tipo: 'contrato_papel' }]).concat(papel.enviado ? [{ txt: 'Deshacer: papel', tipo: 'contrato_papel_no' }] : []),
+      marcas: [verPre].concat(firmado ? [verAct] : []).concat(papel.enviado ? [{ txt: 'Deshacer: papel', tipo: 'contrato_papel_no' }] : []),  // 2.8.0: sin «Firmado en papel» (solo se leen las marcas antiguas)
       espera: esperaFirma,
       sig: !firmado && !esperaFirma ? 'Enviar el presupuesto y las condiciones' : '' });
     // 3. Fianza (2.5.0: solo si el grupo la paga; con ella pagada, la reserva queda confirmada)
@@ -2161,7 +2161,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       usarDB(function () { return DB.verContrato(r.id); }).then(function (d) {
         if (!$('#hMarco')) return;
         $('#hMarco').innerHTML = d && d.aceptado ? htmlHoja(r, 'aceptado', false, { foto: d.aceptado })
-          : '<p class="hd-aviso">Esta reserva se aceptó en papel antes de la versión 2.8.0 y no tiene guardada la foto del presupuesto. Su PDF, si se envió, está en Drive (Presupuesto).</p>';
+          : '<p class="hd-aviso">Esta reserva se marcó como firmada en papel (antes de la versión 2.8.0) y no tiene guardada la foto del presupuesto. Su PDF, si se envió, está en Drive (Presupuesto).</p>';
       }).catch(function (e) { if ($('#hMarco')) $('#hMarco').innerHTML = '<p class="hd-aviso">' + esc(e.message || 'No se pudo cargar el presupuesto aceptado.') + '</p>'; });
     }
     if ($('#hEnviarAct')) $('#hEnviarAct').onclick = function () { enviarPresupuestoActualizado(r); };  // 2.8.0
