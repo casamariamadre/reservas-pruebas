@@ -321,3 +321,8 @@ input.in-ocre:focus { border-color: #9A5B00; box-shadow: 0 0 0 3px rgba(201, 138
 @media print {
   .b-copiar { display: none !important; }
 }
+
+/* 2.8.0 · horarios de la Casa en el presupuesto (resaltado discreto) y observaciones al firmar */
+.pre-horarios { background: #F7F1EA; border-left: 3px solid #85200C; border-radius: 6px; padding: 8px 10px; margin: 10px 0 4px; font-size: 14px; line-height: 1.5; }
+.pre-horarios span { color: #555; font-size: 13px; }
+.zf-obs textarea { margin-top: 4px; }

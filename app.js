@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.7.1'; // 2.7.1
-  var VERSION_FECHA = '12/12/2026'; // 2.7.1
+  var VERSION = '2.8.0'; // 2.8.0
+  var VERSION_FECHA = '14/12/2026'; // 2.8.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -808,6 +808,15 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function fechaCorta(m) { var t = String(m || ''); return t ? legible(t.slice(0, 10)).slice(0, 5) : ''; }
   /** Estado de un documento según su última marca: { enviado, b } */
   function marcaDoc(r, si, no) { var b = ultimaNota(r, [si, no]); return { enviado: !!(b && b.accion.indexOf(si) === 0), b: b }; }
+  /** 2.8.0: ¿aceptó el grupo el presupuesto (firma por enlace o en papel)? Desde entonces el aceptado queda fijo. */
+  function esAceptada(r) { return !!((r.firma && r.firma.estado === 'Firmado') || marcaDoc(r, 'Contrato firmado en papel', 'Contrato: marcado sin firmar').enviado); }
+  /** 2.8.0: horarios de las comidas de la Casa (09:00 → 9:00). */
+  function hCorta(h) { return String(h || '').replace(/^0(\d)/, '$1'); }
+  function horariosHoja(h) {
+    h = h || { desayuno: horaComida('Desayuno'), comida: horaComida('Comida'), cena: horaComida('Cena') };
+    return '<div class="hd-horarios"><b>Horarios de la Casa:</b> desayuno ' + esc(hCorta(h.desayuno)) + ' · comida ' + esc(hCorta(h.comida)) + ' · cena ' + esc(hCorta(h.cena)) + '. ' +
+      '<span>Si el grupo necesita otros horarios, indíquelo en observaciones.</span></div>';
+  }
   // 2.1.0: «fianza» pasa a llamarse «señal» (se leen también las anotaciones antiguas)
   function senalPagada(r) {
     var b = ultimaNota(r, ['Señal pagada', 'Señal pendiente', 'Fianza pagada', 'Fianza pendiente']);
@@ -857,14 +866,17 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var fi = r.firma, papel = marcaDoc(r, 'Contrato firmado en papel', 'Contrato: marcado sin firmar');
     var cEnv = ultimaNota(r, ['Contrato enviado', 'Contrato: enlace creado']);
     var firmado = (fi && fi.estado === 'Firmado') || papel.enviado, esperaFirma = !firmado && fi && fi.estado === 'Pendiente';
-    var cTxt = fi && fi.estado === 'Firmado' ? 'Aceptado por ' + fi.nombre : papel.enviado ? 'Firmado en papel' : esperaFirma ? 'Enviado, esperando al grupo' : 'Sin enviar';
+    var cTxt = (fi && fi.estado === 'Firmado' ? 'Aceptado por ' + fi.nombre : papel.enviado ? 'Firmado en papel' : esperaFirma ? 'Enviado, esperando al grupo' : 'Sin enviar') +
+      (fi && fi.estado === 'Firmado' && fi.observaciones ? ' · con observaciones' : '');  // 2.8.0
     var cCq = fi && fi.estado === 'Firmado' ? fechaCorta(fi.firmadoEl) + ' · ' + fi.nombre : papel.enviado ? cuandoQuien(papel.b) : esperaFirma ? cuandoQuien(cEnv) : '';
-    var verPre = { txt: 'Ver presupuesto', fn: function () { ir('hoja/' + idq + '?modo=presupuesto&' + suf('condiciones')); } };
+    var verPre = firmado ? { txt: 'Ver presupuesto aceptado', fn: function () { ir('hoja/' + idq + '?modo=aceptado&' + suf('condiciones')); } }  // 2.8.0
+      : { txt: 'Ver presupuesto', fn: function () { ir('hoja/' + idq + '?modo=presupuesto&' + suf('condiciones')); } };
+    var verAct = { txt: 'Presupuesto actualizado', fn: function () { ir('hoja/' + idq + '?modo=presupuesto&' + suf('condiciones')); } };  // 2.8.0
     if (!diaNuevo(r) || firmado || esperaFirma) P.push({ t: 'Condiciones', ap: 'condiciones', e: firmado ? 'ok' : esperaFirma ? 'ahora' : 'pend',  // 2.7.0: Día / sala nuevo, sin condiciones
       txt: cTxt, cq: cCq,
       acc: firmado ? { txt: 'Ver condiciones', fn: function () { ir('contrato/' + idq + '?' + suf('condiciones')); } }
         : { txt: esperaFirma ? 'Reenviar' : 'Enviar para aceptar', fn: function () { enviarContrato(r); } },
-      marcas: [verPre].concat(firmado ? [] : [{ txt: 'Firmado en papel', tipo: 'contrato_papel' }]).concat(papel.enviado ? [{ txt: 'Deshacer: papel', tipo: 'contrato_papel_no' }] : []),
+      marcas: [verPre].concat(firmado ? [verAct] : [{ txt: 'Firmado en papel', tipo: 'contrato_papel' }]).concat(papel.enviado ? [{ txt: 'Deshacer: papel', tipo: 'contrato_papel_no' }] : []),
       espera: esperaFirma,
       sig: !firmado && !esperaFirma ? 'Enviar el presupuesto y las condiciones' : '' });
     // 3. Fianza (2.5.0: solo si el grupo la paga; con ella pagada, la reserva queda confirmada)
@@ -1006,7 +1018,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       if (!ok) return;
       cargando(true);
       usarDB(function () { return DB.actualizarPresupuesto(r.id, h.total); })
-        .then(function (d) { cargando(false); compartirEnlace(reserva(r.id) || r, d.enlace, 'presupuesto_actualizado'); })
+        .then(function (d) { cargando(false); S.versionPre = S.versionPre || {}; if (d.version) S.versionPre[r.id] = d.version; compartirEnlace(reserva(r.id) || r, d.enlace, 'presupuesto_actualizado'); })  // 2.8.0
         .catch(function (e) { cargando(false); toast(e.message, true); });
     });
   }
@@ -1061,8 +1073,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<table style="width:100%;border-collapse:collapse;margin:4px 0">' + (R.lineas || []).map(function (l) { return '<tr><td style="padding:3px 0">' + esc(l.txt) + '</td><td style="text-align:right">' + (l.incluido ? 'incluido' : euros(l.imp)) + '</td></tr>'; }).join('') + // 2.7.1
       '<tr><td style="padding:3px 0;border-top:1px solid #999"><b>Total previsto</b></td><td style="text-align:right;border-top:1px solid #999"><b>' + euros(R.total) + '</b></td></tr>' +
       '<tr><td style="padding:3px 0">Total por persona' + (R.pagantes !== nP ? ' (entre ' + R.pagantes + ' que pagan)' : '') + '</td><td style="text-align:right">' + (R.pagantes ? euros(R.porPersona) : '—') + '</td></tr></table>' +
-      '<p><small>Es una estimación. Se actualizará antes de la llegada.' + (!R.hayEspacios ? ' * Sin incluir el uso de espacios (salón, salas, capilla, garaje).' : (R.consultar ? ' * Sin incluir los conceptos «a consultar».' : '')) + '</small></p>' : ''; // 2.7.1
+      (doc.horarios ? '<p><small>Horarios de la Casa: desayuno ' + esc(hCorta(doc.horarios.desayuno)) + ' · comida ' + esc(hCorta(doc.horarios.comida)) + ' · cena ' + esc(hCorta(doc.horarios.cena)) + '.</small></p>' : '') +  // 2.8.0
+      '<p><small>Los cambios posteriores se ajustan en la liquidación.' + (!R.hayEspacios ? ' * Sin incluir el uso de espacios (salón, salas, capilla, garaje).' : (R.consultar ? ' * Sin incluir los conceptos «a consultar».' : '')) + '</small></p>' : ''; // 2.7.1
     var firmaSvg = d.firma ? '<svg class="ct-firma" viewBox="0 0 600 200" preserveAspectRatio="xMidYMid meet"><path d="' + esc(d.firma) + '" fill="none" stroke="#123" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<div class="ct-firma vacia"></div>';
+    if (doc.observaciones || d.observaciones) pre += '<h3 class="ct-h">OBSERVACIONES DEL GRUPO</h3><p>' + esc(doc.observaciones || d.observaciones) + '</p>';  // 2.8.0
     return '<div class="hoja-doc contrato-doc">' + pre + cuerpo +
       '<h3 class="ct-h">INFORMACIÓN ' + (c.basico ? 'COMPLETA ' : '') + 'SOBRE PROTECCIÓN DE DATOS</h3>' + String(c.datos || '').split(/\n+/).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
       (c.imagenes ? '<p><b>' + (d.firmado && d.imagenes ? '☑' : '☐') + '</b> ' + esc(c.imagenes) + '</p>' : '') +
@@ -1974,8 +1988,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var x = suma[c[0]]; if (!x || !x.dias) return;
       hayEspacios = true;
       var p = cfgNum('precio.' + c[1]);
-      if (p != null) lin(c[0] + ' (días)', x.dias, p);
-      else if (pc) lin(c[0] + ' (días)', x.dias, 0, true);
+      if (pc) lin(c[0] + ' (días)', x.dias, 0, true);  // 2.7.1: con precio cerrado, siempre incluido
+      else if (p != null) lin(c[0] + ' (días)', x.dias, p);
       else lin(c[0] + ' (días)', x.dias, null);
     });
     var total = lineas.reduce(function (t, l) { return t + (l.imp || 0); }, 0);
@@ -1998,8 +2012,25 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     return !!(b && b.accion === 'Fianza descontada en la liquidación');
   }
 
-  function htmlHoja(r, modo, descontarFz) {
+  function htmlHoja(r, modo, descontarFz, opc) {
+    // 2.8.0: modo «aceptado» = la foto fija del presupuesto aceptado (opc.foto); opc.version = número del presupuesto actualizado
+    opc = opc || {};
+    var foto = modo === 'aceptado' ? opc.foto : null;
+    if (foto) {
+      var cambio = {};
+      if (foto.servicios && foto.servicios.length) cambio.servicios = foto.servicios;
+      if (foto.entrada) { cambio.entrada = foto.entrada; cambio.salida = foto.salida; cambio.horaEntrada = foto.horaEntrada; cambio.horaSalida = foto.horaSalida; cambio.horaConfirmada = foto.horaConfirmada; }
+      if (foto.personas) cambio.personas = foto.personas;
+      r = Object.assign({}, r, cambio);
+    }
+    var esAct = !foto && modo !== 'liquidacion' && esAceptada(r);
     var liq = modo === 'liquidacion', m = mapaServ(r), g = r.grupoDatos || {}, c = calcularHoja(r);
+    if (foto) {  // el importe es el aceptado, con los precios de aquel día
+      var Rf = foto.resumen || {};
+      c = Object.assign({}, c, { total: Number(foto.importe) || 0,
+        lineas: (Rf.lineas || []).map(function (l) { return { txt: l.txt, imp: l.imp, incluido: l.incluido, soloImporte: true }; }),
+        notaAst: Rf.lineas ? (!Rf.hayEspacios ? '* Sin incluir el uso de espacios (salón, salas, capilla, garaje).' : (Rf.consultar ? '* Sin incluir los conceptos «a consultar».' : '')) : c.notaAst });
+    }
     var gratis = +cfg('edad.gratis_hasta') || 4, adulto = +cfg('edad.adulto_desde') || 9;
     var dias = diasDe(r);
     var adMax = 0, niMax = 0, beMax = 0;
@@ -2007,6 +2038,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       if (SALAS.indexOf(x.servicio) < 0) { adMax = Math.max(adMax, x.adultos || 0); niMax = Math.max(niMax, x.ninos || 0); beMax = Math.max(beMax, x.bebes || 0); }
     });
     var fDat = r.formulario && r.formulario.datos;
+    if (foto && foto.resumen && foto.resumen.personas) { adMax = foto.resumen.personas.adultos || 0; niMax = foto.resumen.personas.ninos || 0; beMax = foto.resumen.personas.bebes || 0; }  // 2.8.0
     if (!adMax && !niMax && !beMax && fDat && fDat.personas) {
       adMax = fDat.personas.adultos || 0; niMax = fDat.personas.ninos || 0; beMax = fDat.personas.bebes || 0;
     }
@@ -2045,7 +2077,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var totHtml = '';
     if (!liq) {
       totHtml = '<div class="hd-tot">' +
-        '<div class="hd-tot-prin"><b>Total previsto' + ast + '</b><b>' + euros(c.total) + '</b></div>' +
+        '<div class="hd-tot-prin"><b>' + (foto ? 'Total aceptado' : 'Total previsto') + ast + '</b><b>' + euros(c.total) + '</b></div>' +  // 2.8.0
         (pagaFz ? '<div class="hd-tot-fz"><span>Fianza</span><b>' + euros(impFz) + '</b></div>' +
           '<small class="hd-tot-nota">Se paga al aceptar y confirma la reserva. Se descuenta en la liquidación o se devuelve después.</small>' : '') +
         astHtml + '</div>'; // 2.7.1
@@ -2080,7 +2112,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div class="hd-cab"><div><div class="hd-casa">' + esc(nombreCasa) + '</div>' +
       (dir1 ? '<div class="hd-dir">' + dir1 + '</div>' : '') +
       (dir2 ? '<div class="hd-dir">' + dir2 + '</div>' : '') + '</div>' +
-      '<div class="hd-tit"><div>Hoja de estancia</div><span class="hd-sello' + (liq ? ' liq' : '') + '">' + (liq ? 'LIQUIDACIÓN' : 'PRESUPUESTO') + '</span><small>Ref. ' + esc(r.id) + ' · ' + hoy + '</small></div></div>' +
+      '<div class="hd-tit"><div>Hoja de estancia</div><span class="hd-sello' + (liq ? ' liq' : foto ? ' acep' : esAct ? ' act' : '') + '">' +  // 2.8.0
+        (liq ? 'LIQUIDACIÓN' : foto ? 'PRESUPUESTO ACEPTADO' : esAct ? 'PRESUPUESTO ACTUALIZADO' + (opc.version ? ' · V' + esc(opc.version) : '') : 'PRESUPUESTO') + '</span>' +
+        '<small>Ref. ' + esc(r.id) + ' · ' + (foto ? 'aceptado el ' + legible(String(foto.el || '').slice(0, 10)) + (foto.por === 'papel' ? ' (en papel)' : foto.nombre ? ' por ' + esc(foto.nombre) : '') : hoy) + '</small></div></div>' +
       '<div class="hd-datos">' +
       '<div><small>Grupo</small><b>' + esc(r.grupo) + '</b></div>' +
       '<div><small>Responsable</small>' + (esc([r.responsable, r.telefono].filter(Boolean).join(' · ')) || '—') + '</div>' +
@@ -2088,14 +2122,17 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div><small>Salida</small>' + esc(fechaLargaDia(r.salida) + (hS(r) ? ', ' + hS(r) : '')) + '</div>' +
       '<div><small>Personas</small>' + esc(persHojaTxt) + '</div>' +
       '<div><small>Entidad, CIF y domicilio</small>' + entTxt + '</div></div>' +
+      (liq ? '' : horariosHoja(foto && foto.horarios)) +  // 2.8.0: horarios de las comidas, resaltados pero discretos
+      (foto && foto.antiguo ? '<p class="hd-aviso">Aceptado antes de la versión 2.8.0: el importe y el resumen son los aceptados; el desglose por día es el actual (orientativo).</p>' : '') +
       (r.servicios && r.servicios.length ? '' : '<p class="hd-aviso">Todavía no hay servicios apuntados para esta reserva.</p>') +
       '<h4>' + (liq ? 'Servicios por día' : 'Servicios previstos por día') + '</h4><table class="hd-tabla"><tr><th class="l">Día</th>' + COMIDAS.map(function (cm) { return '<th>' + cm[0] + '</th>'; }).join('') + '<th>Noche</th><th class="l">Salas</th></tr>' + filas + '</table>' +
-      '<h4>' + (liq ? 'Importe' : 'Importe previsto') + '</h4><table class="hd-tabla"><tr><th class="l">Concepto</th><th class="r">Unidades</th><th class="r">Precio</th><th class="r">Importe</th></tr>' +
-      c.lineas.map(function (l) { return '<tr><td class="l">' + esc(l.txt) + '</td><td class="r">' + l.u + '</td><td class="r">' + (l.incluido ? 'incluido' : euros(l.p)) + '</td><td class="r">' + (l.incluido ? 'incluido' : (l.imp == null ? '—' : euros(l.imp))) + '</td></tr>'; }).join('') + // 2.7.1
+      '<h4>' + (liq ? 'Importe' : foto ? 'Importe aceptado' : 'Importe previsto') + '</h4><table class="hd-tabla"><tr><th class="l">Concepto</th><th class="r">Unidades</th><th class="r">Precio</th><th class="r">Importe</th></tr>' +
+      c.lineas.map(function (l) { if (l.soloImporte) return '<tr><td class="l" colspan="3">' + esc(l.txt) + '</td><td class="r">' + (l.incluido ? 'incluido' : (l.imp == null ? 'a consultar' : euros(l.imp))) + '</td></tr>'; // 2.8.0
+        return '<tr><td class="l">' + esc(l.txt) + '</td><td class="r">' + l.u + '</td><td class="r">' + (l.incluido ? 'incluido' : euros(l.p)) + '</td><td class="r">' + (l.incluido ? 'incluido' : (l.imp == null ? '—' : euros(l.imp))) + '</td></tr>'; }).join('') + // 2.7.1
       (c.lineas.length ? '' : '<tr><td class="l" colspan="4">—</td></tr>') + '</table>' +
       '<div class="hd-fin">' + condHtml + totHtml + '</div>' +
       pieHtml +
-      '<div class="hd-doc-nombre">' + (liq ? 'Hoja de estancia · Liquidación' : 'Hoja de estancia · Presupuesto') + ' · ' + esc(nombreCasa) + '</div>' +
+      '<div class="hd-doc-nombre">' + (liq ? 'Hoja de estancia · Liquidación' : foto ? 'Hoja de estancia · Presupuesto aceptado' : esAct ? 'Hoja de estancia · Presupuesto actualizado' + (opc.version ? ' v' + esc(opc.version) : '') : 'Hoja de estancia · Presupuesto') + ' · ' + esc(nombreCasa) + '</div>' +
       '</div>';
   }
 
@@ -2104,17 +2141,30 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var q = ruta().q || {};
     var dest = destinoTrabajo(id, 'estancia');
     if (!r) { vista.innerHTML = botonVolver() + '<div class="vacio">La reserva no existe.</div>'; enlazarVolver(null, dest, true); return; }
-    modo = modo === 'liquidacion' ? 'liquidacion' : 'presupuesto';
+    var acep = esAceptada(r);  // 2.8.0: aceptado → Aceptado (fijo) · Actualizado · Liquidación
+    modo = modo === 'liquidacion' ? 'liquidacion' : (modo === 'aceptado' && acep) ? 'aceptado' : 'presupuesto';
+    var modos = acep ? [['aceptado', 'Aceptado'], ['presupuesto', 'Actualizado'], ['liquidacion', 'Liquidación']] : [['presupuesto', 'Presupuesto'], ['liquidacion', 'Liquidación']];
     var sufOrigen = (q.desde ? '&desde=' + encodeURIComponent(q.desde) : '') + (q.ap ? '&ap=' + encodeURIComponent(q.ap) : '');
     var mostrarIntFz = modo === 'liquidacion' && r.pagaFianza !== 'No' && senalPagada(r).pagada;
     var descontarFz = mostrarIntFz ? ultimaMarcaFianzaDescontada(r) : false;
     vista.innerHTML = botonVolver() +
-      '<div class="hoja-barra"><div class="segmento" id="hModo"><button type="button" data-m="presupuesto"' + (modo === 'presupuesto' ? ' class="activo"' : '') + '>Presupuesto</button><button type="button" data-m="liquidacion"' + (modo === 'liquidacion' ? ' class="activo"' : '') + '>Liquidación</button></div>' +
-      '<div class="fila-btns"><button class="btn sec" id="hServ">Corregir servicios</button><button class="btn sec" id="hXls">Descargar Excel</button><button class="btn" id="hPdf">Imprimir / PDF</button>' +
-        (modo === 'liquidacion' ? '<button class="btn" id="hEnviar">Enviar al grupo</button>' : '') + '</div></div>' +
+      '<div class="hoja-barra"><div class="segmento" id="hModo">' + modos.map(function (x) { return '<button type="button" data-m="' + x[0] + '"' + (modo === x[0] ? ' class="activo"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="fila-btns">' + (modo === 'aceptado' ? '' : '<button class="btn sec" id="hServ">Corregir servicios</button><button class="btn sec" id="hXls">Descargar Excel</button>') + '<button class="btn" id="hPdf">Imprimir / PDF</button>' +
+        (modo === 'liquidacion' ? '<button class="btn" id="hEnviar">Enviar al grupo</button>' : '') +
+        (modo === 'presupuesto' && acep ? '<button class="btn" id="hEnviarAct">Enviar al grupo</button>' : '') + '</div></div>' +
+      (modo === 'aceptado' ? '<p class="hint hoja-nota">Lo que aceptó el grupo. No cambia: los cambios van al presupuesto actualizado y a la liquidación.</p>' : '') +
+      (modo === 'presupuesto' && acep ? '<p class="hint hoja-nota">Presupuesto actualizado con los servicios de ahora. Al enviarlo se guarda como versión nueva; el aceptado no cambia.</p>' : '') +
       (mostrarIntFz ? '<label class="hoja-switch" for="hDescFz"><input type="checkbox" id="hDescFz" role="switch"' + (descontarFz ? ' checked' : '') + '><span class="hoja-switch-ui" aria-hidden="true"></span><span class="hoja-switch-txt">Descontar la fianza en esta liquidación</span></label>' : '') +
-      '<div class="hoja-marco" id="hMarco">' + htmlHoja(r, modo, descontarFz) + '</div>';
+      '<div class="hoja-marco" id="hMarco">' + (modo === 'aceptado' ? '<div class="vacio">Cargando el presupuesto aceptado…</div>' : htmlHoja(r, modo, descontarFz)) + '</div>';
     enlazarVolver(null, dest, true);
+    if (modo === 'aceptado') {  // 2.8.0: la foto se pide al puente
+      usarDB(function () { return DB.verContrato(r.id); }).then(function (d) {
+        if (!$('#hMarco')) return;
+        $('#hMarco').innerHTML = d && d.aceptado ? htmlHoja(r, 'aceptado', false, { foto: d.aceptado })
+          : '<p class="hd-aviso">Esta reserva se aceptó en papel antes de la versión 2.8.0 y no tiene guardada la foto del presupuesto. Su PDF, si se envió, está en Drive (Presupuesto).</p>';
+      }).catch(function (e) { if ($('#hMarco')) $('#hMarco').innerHTML = '<p class="hd-aviso">' + esc(e.message || 'No se pudo cargar el presupuesto aceptado.') + '</p>'; });
+    }
+    if ($('#hEnviarAct')) $('#hEnviarAct').onclick = function () { enviarPresupuestoActualizado(r); };  // 2.8.0
     $('#hModo').onclick = function (e) { var b = e.target.closest('button'); if (b) reemplazar('hoja/' + encodeURIComponent(r.id) + '?modo=' + b.dataset.m + sufOrigen); };
     if ($('#hDescFz')) $('#hDescFz').onchange = function () {
       descontarFz = this.checked;
@@ -2131,14 +2181,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         importe: aPagarLiq
       });
     };
-    $('#hServ').onclick = function () { ir('servicios/' + encodeURIComponent(r.id) + '?desde=hoja&modo=' + modo + (q.ap ? '&ap=' + encodeURIComponent(q.ap) : '')); };
-    $('#hXls').onclick = function () {
+    if ($('#hServ')) $('#hServ').onclick = function () { ir('servicios/' + encodeURIComponent(r.id) + '?desde=hoja&modo=' + modo + (q.ap ? '&ap=' + encodeURIComponent(q.ap) : '')); };
+    if ($('#hXls')) $('#hXls').onclick = function () {
       cargando(true);
       excelHoja(r, modo).then(function () { toast('Excel descargado'); })
         .catch(function (e) { toast(e.message || 'No se pudo crear el Excel.', true); }).then(function () { cargando(false); });
     };
     $('#hPdf').onclick = function () {
-      imprimirDoc('imprimiendo-hoja', (modo === 'liquidacion' ? 'Liquidación' : 'Presupuesto') + ' · ' + r.grupo);
+      imprimirDoc('imprimiendo-hoja', (modo === 'liquidacion' ? 'Liquidación' : modo === 'aceptado' ? 'Presupuesto aceptado' : acep ? 'Presupuesto actualizado' : 'Presupuesto') + ' · ' + r.grupo);
     };
   }
 
@@ -2177,12 +2227,12 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       });
     });
   }
-  function archivarPdfEnSegundoPlano(r, tipoDoc, htmlStr, importe) {
+  function archivarPdfEnSegundoPlano(r, tipoDoc, htmlStr, importe, version) {
     if (S.sinConexion || !r || !r.id) return;
     generarPdfBase64(htmlStr).then(function (b64) {
-      return usarDB(function () { return DB.archivarDocumento(r.id, tipoDoc, b64, importe); });
+      return usarDB(function () { return DB.archivarDocumento(r.id, tipoDoc, b64, importe, version); });  // 2.8.0: versión del actualizado
     }).then(function () {
-      var etiqueta = { presupuesto: 'Presupuesto', condiciones: 'Condiciones firmadas', liquidacion: 'Liquidación' }[tipoDoc];
+      var etiqueta = { presupuesto: 'Presupuesto', condiciones: 'Condiciones firmadas', liquidacion: 'Liquidación', presupuesto_act: 'Presupuesto actualizado' }[tipoDoc];
       if (etiqueta && Array.isArray(r.archivo) && r.archivo.indexOf(etiqueta) < 0) r.archivo.push(etiqueta);
     }).catch(function (e) {
       console.warn('No se pudo archivar el PDF (' + tipoDoc + '):', e);
@@ -2340,8 +2390,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         var q = porServ[cx[0]] || { d: 0 };
         if (!q.d) return;
         var pEsp = cfgNum('precio.' + cx[1]);
-        if (pEsp != null) conceptos.push({ txt: cx[0] + ' (días)', f: 'COUNTIF(' + rango(UL) + ',"*' + cx[0] + '*")', u: q.d, p: pEsp });
-        else if (pcX) conceptos.push({ txt: cx[0] + ' (días)', f: 'COUNTIF(' + rango(UL) + ',"*' + cx[0] + '*")', u: q.d, p: 0, incluido: true });
+        if (pcX) conceptos.push({ txt: cx[0] + ' (días)', f: 'COUNTIF(' + rango(UL) + ',"*' + cx[0] + '*")', u: q.d, p: 0, incluido: true });  // 2.7.1: siempre incluido
+        else if (pEsp != null) conceptos.push({ txt: cx[0] + ' (días)', f: 'COUNTIF(' + rango(UL) + ',"*' + cx[0] + '*")', u: q.d, p: pEsp });
         else conceptos.push({ txt: cx[0] + ' (días)', f: 'COUNTIF(' + rango(UL) + ',"*' + cx[0] + '*")', u: q.d, p: null });
       });
       conceptos.forEach(function (cx) {
@@ -2486,7 +2536,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       } else if (cual === 'condiciones' || cual === 'presupuesto_actualizado') {
         archivado = true;
         var rAct = reserva(r.id) || r, cPre = calcularHoja(rAct);
-        archivarPdfEnSegundoPlano(rAct, 'presupuesto', htmlHoja(rAct, 'presupuesto', false), cPre.total);
+        // 2.8.0: aceptado el presupuesto, el actualizado se archiva como versión nueva (v2, v3…) y no sustituye a nada
+        var ver = cual === 'presupuesto_actualizado' && esAceptada(rAct) ? ((S.versionPre || {})[r.id] || Number(rAct.firma && rAct.firma.version) || 2) : 0;
+        if (ver) archivarPdfEnSegundoPlano(rAct, 'presupuesto_act', htmlHoja(rAct, 'presupuesto', false, { version: ver }), cPre.total, ver);
+        else archivarPdfEnSegundoPlano(rAct, 'presupuesto', htmlHoja(rAct, 'presupuesto', false), cPre.total);
       }
     }
     function apuntar(t) {
@@ -3121,7 +3174,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       : papel.enviado ? 'Firmadas en papel' + (papel.b ? ' (' + legible(String(papel.b.fecha || '').slice(0, 10)) + ')' : '')
       : (fi && fi.estado === 'Pendiente') ? 'Enviadas (sin firmar)' : 'Sin firmar';
     var hojaCalc = calcularHoja(r);
-    var impIni = (fi && fi.importe !== '' && fi.importe != null && !isNaN(+fi.importe)) ? +fi.importe : (hojaCalc.total || null);
+    var impIni = (fi && fi.aceptadoImporte !== '' && fi.aceptadoImporte != null && !isNaN(+fi.aceptadoImporte)) ? +fi.aceptadoImporte  // 2.8.0: el aceptado
+      : (fi && fi.importe !== '' && fi.importe != null && !isNaN(+fi.importe)) ? +fi.importe : (hojaCalc.total || null);
     var preIniTxt = impIni ? euros(impIni) : '—';
     var fz = senalPagada(r);
     var impSenalCfg = cfgNum('contrato.senal') != null ? cfgNum('contrato.senal') : 200;
@@ -3136,14 +3190,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       : (fi && fi.actualizadoEl ? legible(String(fi.actualizadoEl).slice(0, 10)) : '');
     var impAct = (fi && fi.importeActualizado !== '' && fi.importeActualizado != null && !isNaN(+fi.importeActualizado)) ? +fi.importeActualizado : null;
     var preActTxt = (pa.enviado || paFecha)
-      ? 'Enviado' + (paFecha ? ' el ' + paFecha : '') + (impAct != null ? ' (' + euros(impAct) + ')' : (hojaCalc.total ? ' (' + euros(hojaCalc.total) + ')' : ''))
+      ? 'Enviado' + (fi && fi.version ? ' (v' + fi.version + ')' : '') + (paFecha ? ' el ' + paFecha : '') + (impAct != null ? ' (' + euros(impAct) + ')' : (hojaCalc.total ? ' (' + euros(hojaCalc.total) + ')' : ''))
       : 'Sin enviar';
     var totalVigente = impAct != null ? impAct : (hojaCalc.total ? hojaCalc.total : (impIni || 0));
     var restoNum = Math.max(0, Math.round((totalVigente - impSenalNum) * 100) / 100);
     var restoTxt = totalVigente > 0 ? euros(restoNum) : '—';
     var colPresup = '<div class="hf-col"><h4>Presupuesto y fianza</h4>' +
       '<div class="hf-kv"><span>Condiciones</span><span>' + esc(condTxt) + '</span></div>' +
-      '<div class="hf-kv"><span>Presupuesto inicial</span><span>' + esc(preIniTxt) + '</span></div>' +
+      '<div class="hf-kv"><span>' + (fi && fi.aceptadoEl ? 'Presupuesto aceptado' : 'Presupuesto inicial') + '</span><span>' + esc(preIniTxt) + '</span></div>' +  // 2.8.0
       '<div class="hf-kv"><span>Fianza</span><span>' + esc(senalTxt) + '</span></div>' +
       '<div class="hf-kv"><span>Comprobante</span><span>' + esc(compTxt) + '</span></div>' +
       '<div class="hf-kv"><span>Presupuesto actualizado</span><span>' + esc(preActTxt) + '</span></div>' +

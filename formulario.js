@@ -365,8 +365,8 @@
       if (!nDias) return;
       hayEspacios = true;
       var pEsp = precio('precio.' + c[1]), txt = c[0] + ' (' + nDias + (nDias === 1 ? ' día' : ' días') + ')';
-      if (pEsp != null) { var impE = Math.round(nDias * pEsp * 100) / 100; lineas.push({ txt: txt, imp: impE }); total += impE; }
-      else if (pc) { lineas.push({ txt: txt, imp: 0, incluido: true }); }
+      if (pc) { lineas.push({ txt: txt, imp: 0, incluido: true }); }  // 2.7.1: con precio cerrado, siempre incluido
+      else if (pEsp != null) { var impE = Math.round(nDias * pEsp * 100) / 100; lineas.push({ txt: txt, imp: impE }); total += impE; }
       else { falta = true; lineas.push({ txt: txt, imp: null }); }
     });
     return { total: Math.round(total * 100) / 100, falta: falta, hayEspacios: hayEspacios, lineas: lineas, cerrado: pc, tot: tot }; // 2.7.1

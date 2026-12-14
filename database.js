@@ -21,10 +21,10 @@
  *   DB.importarCalendario()               → { importadas, omitidas, estado }
  *   DB.enlaceContrato(id, importe)        → { id, enlace, estado }   (enlace para firmar el contrato desde el móvil)
  *   DB.verContrato(id, importe)           → { firmado, documento, firma?, nombre?, … }
- *   DB.actualizarPresupuesto(id, importe) → { id, enlace, actualizadoEl, estado }
+ *   DB.actualizarPresupuesto(id, importe) → { id, enlace, actualizadoEl, version }  (2.8.0: version si ya estaba aceptado)
  *   DB.verComprobante(id)                 → { nombre, tipo, mime, base64, comprobanteEl }
  *   DB.verComprobantePago(id)             → { nombre, tipo, mime, base64, comprobanteEl }
- *   DB.archivarDocumento(id, tipo, pdf, importe) → { nombre, enlace }
+ *   DB.archivarDocumento(id, tipo, pdf, importe, version) → { nombre, enlace }  (2.8.0: version solo en «presupuesto_act»)
  *   DB.leerFirma(enlace) / DB.enviarFirma(enlace, datos) / DB.adjuntarComprobante(enlace, datos)
  *   DB.archivarFirma(enlace, pdf) / DB.adjuntarComprobantePago(enlace, datos) (página pública de firma)
  *   DB.anotar(id, tipo, texto)            → { id, estado }   (bitácora: nota, enlace enviado, presupuesto/contrato/liquidación enviados, señal)
@@ -80,7 +80,7 @@
     actualizarPresupuesto: async function (id, importe) { return llamar('contratoActualizarPresupuesto', { id: id, importe: importe || 0 }); },
     verComprobante: async function (id) { return llamar('comprobanteVer', { id: id }); },
     verComprobantePago: async function (id) { return llamar('comprobantePagoVer', { id: id }); },
-    archivarDocumento: async function (id, tipo, pdf, importe) { return llamar('archivarDocumento', { id: id, tipo: tipo, pdf: pdf, importe: importe == null ? '' : importe }); },
+    archivarDocumento: async function (id, tipo, pdf, importe, version) { return llamar('archivarDocumento', { id: id, tipo: tipo, pdf: pdf, importe: importe == null ? '' : importe, version: version || '' }); },
     leerFirma: async function (enlace) { return llamar('firmaLeer', {}, String(enlace || '')); },
     enviarFirma: async function (enlace, datos) { return llamar('firmaEnviar', datos || {}, String(enlace || '')); },
     adjuntarComprobante: async function (enlace, datos) { return llamar('firmaComprobante', datos || {}, String(enlace || '')); },

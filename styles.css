@@ -1611,3 +1611,11 @@ body[data-vista="reparto"] main {
 }
 .sv-salas { align-items: center; }
 .sv-salas-lbl { font-size: 13px; font-weight: 600; color: var(--texto-2); margin-right: 2px; }
+
+/* 2.8.0 · horarios de la Casa en el presupuesto (resaltado discreto) y sellos del presupuesto aceptado / actualizado */
+.hd-horarios { margin-top: 12px; background: #F7F1EA; border-left: 3px solid #85200C; border-radius: 4px; padding: 7px 10px; font-size: 12.5px; line-height: 1.5; }
+.hd-horarios span { color: #555; }
+.hd-sello.acep { background: #85200C; }
+.hd-sello.act { background: #9A6B12; }
+.hoja-nota { margin: 6px 0 8px; }
+body.imprimiendo-hoja .hoja-nota { display: none !important; }
