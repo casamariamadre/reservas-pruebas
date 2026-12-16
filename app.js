@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.8.0'; // 2.8.0
-  var VERSION_FECHA = '14/12/2026'; // 2.8.0
+  var VERSION = '2.9.0'; // 2.9.0
+  var VERSION_FECHA = '16/12/2026'; // 2.9.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -1075,14 +1075,16 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<tr><td style="padding:3px 0">Total por persona' + (R.pagantes !== nP ? ' (entre ' + R.pagantes + ' que pagan)' : '') + '</td><td style="text-align:right">' + (R.pagantes ? euros(R.porPersona) : '—') + '</td></tr></table>' +
       (doc.horarios ? '<p><small>Horarios de la Casa: desayuno ' + esc(hCorta(doc.horarios.desayuno)) + ' · comida ' + esc(hCorta(doc.horarios.comida)) + ' · cena ' + esc(hCorta(doc.horarios.cena)) + '.</small></p>' : '') +  // 2.8.0
       '<p><small>Los cambios posteriores se ajustan en la liquidación.' + (!R.hayEspacios ? ' * Sin incluir el uso de espacios (salón, salas, capilla, garaje).' : (R.consultar ? ' * Sin incluir los conceptos «a consultar».' : '')) + '</small></p>' : ''; // 2.7.1
-    var firmaSvg = d.firma ? '<svg class="ct-firma" viewBox="0 0 600 200" preserveAspectRatio="xMidYMid meet"><path d="' + esc(d.firma) + '" fill="none" stroke="#123" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '<div class="ct-firma vacia"></div>';
+    // 2.8.1: la firma va como imagen (el PDF archivado no escalaba bien el SVG y la cortaba)
+    var firmaSvg = d.firma ? '<div class="ct-firma ct-firma-caja"><img class="ct-firma-img" alt="Firma" src="data:image/svg+xml;base64,' +
+      btoa('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200"><path d="' + esc(d.firma) + '" fill="none" stroke="#123" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>') + '"></div>' : '<div class="ct-firma vacia"></div>';
     if (doc.observaciones || d.observaciones) pre += '<h3 class="ct-h">OBSERVACIONES DEL GRUPO</h3><p>' + esc(doc.observaciones || d.observaciones) + '</p>';  // 2.8.0
     return '<div class="hoja-doc contrato-doc">' + pre + cuerpo +
       '<h3 class="ct-h">INFORMACIÓN ' + (c.basico ? 'COMPLETA ' : '') + 'SOBRE PROTECCIÓN DE DATOS</h3>' + String(c.datos || '').split(/\n+/).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
       (c.imagenes ? '<p><b>' + (d.firmado && d.imagenes ? '☑' : '☐') + '</b> ' + esc(c.imagenes) + '</p>' : '') +
       (c.comunicaciones ? '<p><b>' + (d.firmado && (d.comunicaciones || doc.comunicaciones) ? '☑' : '☐') + '</b> ' + esc(c.comunicaciones) + '</p>' : '') +
       (c.autorizacion ? '<p><b>Declaración:</b> ' + esc(c.autorizacion) + '</p>' : '') +
-      '<div class="ct-firmas"><div><small>Por el prestador del servicio</small><div class="ct-firma vacia"></div><b>' + esc(casa.firmante || '') + '</b><br>' + esc(casa.cargo || '') + '</div>' +
+      '<div class="ct-firmas"><div><small>Por el prestador del servicio</small><div class="ct-firma ct-firma-caja"><img class="ct-sello" alt="Sello de la Administración diocesana" src="img/sello-economo.png"></div><b>' + esc(casa.firmante || '') + '</b><br>' + esc(casa.cargo || '') + '</div>' +
       '<div><small>Por el cliente</small>' + firmaSvg + '<b>' + esc(d.nombre || '') + '</b>' + (d.dni ? '<br>DNI ' + esc(d.dni) : '') + (d.cargo ? ' · ' + esc(d.cargo) : '') +
       (d.firmado ? '<br><small>Firmado electrónicamente el ' + esc(marcaLegible(d.firmadoEl)) + '</small>' : '') + '</div></div></div>';
   }

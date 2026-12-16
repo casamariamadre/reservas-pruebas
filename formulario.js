@@ -201,7 +201,7 @@
   function paso1() {
     var r = INFO.reserva, g = F.grupo, c = F.contacto;
     var hayEnt = !!((g.entidad || '').trim() || (g.cif || '').trim() || (g.direccion || '').trim() || (g.cargo || '').trim());
-    return avisoSenal() +
+    return avisoSenal() + avisoCopia() +
       '<div><h2>Datos del grupo</h2><div class="hint">Los datos en gris ya los tiene la Casa. Revise y complete el resto.</div></div>' +
       '<div class="card">' + campo('cGrupo', 'Grupo', r.grupo, 'text', true) +
       campo('cResp', 'Responsable', c.responsable != null ? c.responsable : (r.responsable || ''), 'text', false, true) +
@@ -468,6 +468,7 @@
 
   function enlazar() {
     enlazarPlano();
+    if ($('#bVerCopia')) $('#bVerCopia').onclick = function () { leer(); verCopia(); };  // 2.9.0
     ['cResp', 'cTel', 'cEmail'].forEach(function (id) {
       var el = $('#' + id), av = $('#av_' + id);
       if (el && av) el.oninput = function () { av.hidden = !!el.value.trim(); };
@@ -554,6 +555,147 @@
     m.onclick = function (e) { var b = e.target.closest('[data-r]'); if (!b && e.target !== m) return; m.remove(); if (b && b.dataset.r === '1') si(); };
   }
 
+  // ---------------- 2.9.0 · Copia del formulario para el grupo (guardar, compartir, imprimir) ----------------
+  // Todo se hace en el navegador del grupo, con lo que acaba de enviar (o lo último enviado, al reabrir el enlace).
+  var HTML2PDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+  var html2pdfCarga = null, copiaN = 0;
+  function cargarHtml2Pdf() {
+    if (window.html2pdf) return Promise.resolve(window.html2pdf);
+    if (html2pdfCarga) return html2pdfCarga;
+    html2pdfCarga = new Promise(function (ok, mal) {
+      var s = document.createElement('script');
+      s.src = HTML2PDF_URL; s.crossOrigin = 'anonymous';
+      s.onload = function () { window.html2pdf ? ok(window.html2pdf) : mal(new Error('No se pudo preparar el PDF.')); };
+      s.onerror = function () { html2pdfCarga = null; s.remove(); mal(new Error('No se pudo cargar el programa de PDF.')); };
+      document.head.appendChild(s);
+    });
+    return html2pdfCarga;
+  }
+  function marcaLegible(m) { var x = String(m || '').split(' '); return /^\d{4}-\d{2}-\d{2}$/.test(x[0]) ? legible(x[0]) + (x[1] ? ' · ' + x[1] : '') : ''; }
+  function ahoraLegible() { var d = new Date(), z = function (n) { return ('0' + n).slice(-2); }; return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' · ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
+  function pantallaLimpia() {
+    $('#fgBarra').hidden = true; pie.hidden = true; pie.innerHTML = ''; $('#fgPaso').textContent = '';
+    document.body.classList.add('fg-final');
+    $('#fgToast').hidden = true;
+  }
+  function avisoCopia() {
+    if (!INFO.enviado) return '';
+    var m = marcaLegible(INFO.enviadoEl);
+    return '<div class="card copia-aviso"><div><div class="card-tit pri">Ya nos enviaron este formulario</div><div class="hint">' + (m ? 'Último envío: ' + esc(m) + '. ' : '') + 'Pueden guardar, compartir o imprimir su copia.</div></div>' +
+      '<button type="button" class="b-copiar" id="bVerCopia">Ver mi copia</button></div>';
+  }
+  function htmlBotonesCopia() {
+    return '<div class="copia-caja"><div class="card-tit pri">Su copia del formulario</div>' +
+      '<div class="copia-btns"><button type="button" id="bPdf" disabled>Guardar PDF</button>' +
+      '<button type="button" id="bComp" disabled hidden>Compartir</button>' +
+      '<button type="button" id="bImp">Imprimir</button></div>' +
+      '<p class="hint" id="copiaEst" role="status">Preparando el PDF…</p></div>';
+  }
+  /** Al reabrir el enlace: la copia de lo último que se envió, sin tocar lo que se esté corrigiendo. */
+  function verCopia() {
+    pantallaLimpia();
+    vista.innerHTML = '<div class="fin copia-vista"><h2>Copia de lo que enviaron</h2>' + htmlBotonesCopia() +
+      '<button type="button" class="b-sec b-fin" id="bVolverForm">Volver al formulario</button></div>';
+    $('#bVolverForm').onclick = function () { copiaN++; document.body.classList.remove('fg-final'); pintar(); window.scrollTo(0, 0); };
+    activarCopia(INFO.enviado, marcaLegible(INFO.enviadoEl));
+    window.scrollTo(0, 0);
+  }
+  function nombreCopia() {
+    var g = String(INFO.reserva.grupo || 'Grupo').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 50) || 'Grupo';
+    return 'Formulario_' + g + '_' + INFO.reserva.entrada + '.pdf';
+  }
+  /** Deja lista la versión para imprimir y prepara el PDF (antes de pulsar: el móvil solo deja compartir al momento del toque). */
+  function activarCopia(datos, marca) {
+    var n = ++copiaN, html = htmlCopia(datos, marca), archivo = null;
+    var im = document.createElement('div'); im.className = 'imprimir-solo'; im.innerHTML = html; vista.appendChild(im);
+    $('#bImp').onclick = function () { window.print(); };
+    var est = $('#copiaEst'), bP = $('#bPdf'), bC = $('#bComp');
+    function preparar1() {
+      est.textContent = 'Preparando el PDF…'; bP.disabled = true; bP.textContent = 'Guardar PDF';
+      crearPdfCopia(html).then(function (blob) {
+        if (n !== copiaN) return;
+        archivo = new File([blob], nombreCopia(), { type: 'application/pdf' });
+        est.textContent = 'Incluye los datos del grupo: compártanla solo con quien la necesite.';
+        bP.disabled = false; bP.onclick = guardar;
+        var puede = false; try { puede = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [archivo] })); } catch (e) {}
+        if (puede) { bC.hidden = false; bC.disabled = false; bC.onclick = compartir; }
+      }).catch(function (e) {
+        console.warn('No se pudo preparar el PDF:', e);
+        if (n !== copiaN) return;
+        est.textContent = 'El formulario está enviado, pero no se pudo preparar el PDF. Pueden reintentarlo o usar «Imprimir».';
+        bP.disabled = false; bP.textContent = 'Reintentar PDF'; bP.onclick = preparar1;
+      });
+    }
+    function guardar() {
+      var u = URL.createObjectURL(archivo), a = document.createElement('a');
+      a.href = u; a.download = archivo.name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+    }
+    function compartir() {
+      navigator.share({ files: [archivo], title: 'Formulario · ' + INFO.reserva.grupo }).catch(function (e) {
+        if (e && e.name !== 'AbortError') toast('No se pudo compartir. Use «Guardar PDF».', true);
+      });
+    }
+    preparar1();
+  }
+  function crearPdfCopia(html) {
+    return cargarHtml2Pdf().then(function (html2pdf) {
+      var cont = document.createElement('div'); cont.className = 'pdf-copia'; cont.innerHTML = html;
+      return html2pdf().set({
+        margin: [12, 12, 14, 12],
+        image: { type: 'jpeg', quality: 0.92 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.cp-junto', 'tr', '.pre-fila'] }
+      }).from(cont).outputPdf('blob');
+    });
+  }
+  /** Contenido de la copia. El DNI no se escribe, porque la copia se comparte. */
+  function htmlCopia(d, marca) {
+    var r = INFO.reserva, c = d.contacto || {}, g = d.grupo || {}, p = d.personas || {}, h = d.habitaciones || {}, ho = d.horas || {};
+    var sv = {}, sa = {}, gratis = aj('edad.gratis_hasta') || '4', adulto = aj('edad.adulto_desde') || '9';
+    p = { adultos: p.adultos || 0, ninos: p.ninos || 0, bebes: p.bebes || 0 };
+    (d.servicios || []).forEach(function (x) { sv[x.fecha + '|' + x.servicio] = x.total; });
+    (d.salas || []).forEach(function (x) { sa[x.fecha + '|' + x.sala] = true; });
+    // El presupuesto se calcula con lo enviado, no con lo que se esté corrigiendo en pantalla.
+    var antes = F, pre;
+    F = { personas: p, servMap: sv, salaSet: sa, horas: { entrada: ho.entrada || r.horaEntrada, salida: ho.salida || r.horaSalida } };
+    try { pre = htmlPresupuesto(); } finally { F = antes; }
+    function fila(t, v) { return v ? '<tr><th>' + t + '</th><td>' + esc(v) + '</td></tr>' : ''; }
+    function bloque(t, x) { return '<div class="cp-bloque cp-junto"><h3>' + t + '</h3>' + x + '</div>'; }
+    var cols = ['Desayuno', 'Comida', 'Cena'].concat(aloj() ? ['Noche'] : []);
+    var tabla = '<table class="cp-dias"><thead><tr><th>Día</th>' + cols.concat(INFO.salas).map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      dias().map(function (t) {
+        return '<tr><th>' + corto(t) + '/' + t.slice(5, 7) + '</th>' + cols.map(function (x) { return '<td>' + (sv[t + '|' + x] || '—') + '</td>'; }).join('') +
+          INFO.salas.map(function (x) { return '<td>' + (sa[t + '|' + x] ? 'Sí' : '—') + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table>';
+    var al = (d.alergias || []).filter(function (a) { return (a.alergenos || []).length || a.otras; });
+    var el = (h.eleccion || []).slice().sort(function (a, b) { return a.habitacion - b.habitacion; }), mapa = {}, nCama = 0;
+    el.forEach(function (a) { mapa[a.habitacion] = a.personas; nCama += a.personas; });
+    function celda(x) {
+      if (typeof x === 'string') return '<div class="cp-esc"' + (x === 'ESCALERAS' ? ' style="grid-column:span 2"' : '') + '>' + (x === 'ESCALERAS' ? 'ESCAL.' : 'ESC.') + '</div>';
+      return '<div class="' + (mapa[x] ? 'cp-si' : '') + '"><b>' + x + '</b><span>' + (mapa[x] ? mapa[x] + ' pers.' : '&nbsp;') + '</span></div>';
+    }
+    var plano = el.length ? '<div class="cp-plano"><div class="cp-fila">' + PLANO_SUP.map(celda).join('') + '</div><div class="cp-pas">PASILLO</div><div class="cp-fila">' + PLANO_INF.map(celda).join('') + '</div></div>' : '';
+    return '<div class="cp"><div class="cp-cab"><img src="icons/icon-192.png" alt=""><div><small>' + esc(aj('casa.nombre') || 'Casa de Espiritualidad María Madre') + '</small><b>Formulario del grupo</b></div>' +
+      '<div class="cp-marca">Copia para el grupo' + (marca ? '<br>Enviado: ' + esc(marca) : '') + '</div></div>' +
+      '<h2>' + esc(r.grupo) + '</h2>' +
+      '<table class="cp-datos cp-junto"><tbody>' +
+      fila('Llegada', legible(r.entrada) + (ho.entrada ? ' · ' + ho.entrada : '')) + fila('Salida', legible(r.salida) + (ho.salida ? ' · ' + ho.salida : '')) +
+      fila('Personas', [pl(p.adultos, 'adulto', 'adultos')].concat(p.ninos ? [p.ninos + ' de ' + (+gratis + 1) + ' a ' + (+adulto - 1) + ' años'] : [], p.bebes ? [p.bebes + ' de 0 a ' + gratis + ' años'] : []).join(' · ')) +
+      fila('Responsable', c.responsable) + fila('Teléfono', c.telefono) + fila('Correo', c.email) +
+      fila('Representante', g.representante) + fila('DNI', g.dni ? 'Facilitado a la Casa (no se muestra en esta copia)' : '') + fila('Cargo', g.cargo) +
+      fila('Entidad', g.entidad) + fila('CIF', g.cif) + fila('Dirección', g.direccion) + '</tbody></table>' +
+      '<div class="cp-bloque"><h3>Servicios y salas por día</h3>' + tabla + '</div>' +
+      bloque('Alergias e intolerancias', al.length ? '<ul>' + al.map(function (a, i) { return '<li><b>Persona ' + letra(i) + ':</b> ' + esc((a.alergenos || []).concat(a.otras ? [a.otras] : []).join(', ')) + '</li>'; }).join('') + '</ul>' : '<p>Ninguna.</p>') +
+      (aloj() ? bloque('Habitaciones', el.length
+        ? '<p>' + el.map(function (a) { return '<b>' + a.habitacion + '</b> (' + a.personas + ')'; }).join(' · ') + ' — ' + pl(nCama, 'persona', 'personas') + ' en ' + pl(el.length, 'habitación', 'habitaciones') + '</p>' + plano + '<p class="cp-nota">Es una propuesta: la Casa la revisa y confirma.</p>'
+        : '<p>Sin indicar: reparte la Casa.</p>') +
+        (h.observaciones ? bloque('Observaciones', '<p class="cp-obs">' + esc(h.observaciones) + '</p>') : '') : '') +
+      '<div class="cp-bloque cp-pre cp-junto">' + pre + '</div>' +
+      '<p class="cp-nota cp-pie">Copia de los datos enviados por el grupo. No es una confirmación de la reserva.' + (aj('casa.telefono') ? ' Teléfono de la Casa: ' + esc(aj('casa.telefono')) + '.' : '') + '</p></div>';
+  }
+
   // ---------------- Enviar ----------------
   function enviar() {
     var cs = { informado: true };
@@ -566,14 +708,15 @@
     var datos = { contacto: F.contacto, grupo: F.grupo, personas: F.personas, servicios: servicios, salas: salas, horas: F.horas,  // 2.7.0
       habitaciones: aloj() ? F.habitaciones : {}, alergias: F.hayAlergias ? F.alergias : [], consentimientos: cs };
     var b = $('#bSig'); b.disabled = true; b.textContent = 'Enviando…';
+    cargarHtml2Pdf().catch(function () {});  // 2.9.0: se adelanta la descarga del programa de PDF
     DB.enviarFormulario(TOKEN, datos).then(function () {
-      $('#fgBarra').hidden = true; pie.hidden = true; pie.innerHTML = ''; $('#fgPaso').textContent = '';
-      document.body.classList.add('fg-final');
-      $('#fgToast').hidden = true;
+      pantallaLimpia();
       vista.innerHTML = '<div class="fin"><div class="ic" aria-hidden="true">✓</div><h2>¡Gracias! Formulario enviado</h2>' +
         '<p class="hint">La Casa ha recibido sus datos. Le enviaremos el presupuesto y las condiciones para aceptarlos.</p>' +
         '<p class="hint">Si necesita corregir algo, puede volver a abrir este mismo enlace hasta el día de entrada.</p>' +
+        htmlBotonesCopia() +  // 2.9.0
         '<button type="button" class="b-pri b-fin" id="bTerminar">Terminar</button></div>';
+      activarCopia(datos, ahoraLegible());
       $('#bTerminar').onclick = function () {
         $('#fgGrupo').textContent = '';
         vista.innerHTML = '<div class="fin adios"><h2>Gracias, le esperamos pronto.</h2></div>';
