@@ -1619,3 +1619,8 @@ body[data-vista="reparto"] main {
 .hd-sello.act { background: #9A6B12; }
 .hoja-nota { margin: 6px 0 8px; }
 body.imprimiendo-hoja .hoja-nota { display: none !important; }
+
+/* 2.8.1 · firma del cliente como imagen y sello del ecónomo apoyado sobre la línea */
+.ct-firma-caja { display: flex; align-items: flex-end; justify-content: center; overflow: visible; }
+.ct-firma-img { display: block; height: 100%; width: auto; max-width: 100%; }
+.ct-sello { display: block; height: 125%; width: auto; max-width: 100%; margin-bottom: -2px; }
