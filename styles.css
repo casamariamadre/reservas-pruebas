@@ -1628,6 +1628,13 @@ body.imprimiendo-hoja .hoja-nota { display: none !important; }
 /* 2.10.0 · borradores, historial y documentos emitidos */
 .hd-sello.borr { background: #6F6560; }
 .salto-doc { break-before: page; page-break-before: always; margin-top: 14px; }
+.arch-fila { display: flex; gap: 12px; align-items: flex-start; padding: 11px 0; border-top: 1px solid var(--linea); }
+.arch-fila input { width: 22px; height: 22px; margin: 2px 0 0; flex: none; }
+.arch-fila b, .arch-fila small { display: block; }
+.arch-fila small { color: var(--texto-2); margin-top: 2px; }
+.arch-fila span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+button.aviso-arch { display: block; width: 100%; text-align: left; border: 0; font: inherit; cursor: pointer; }
+.ct-firma.archivada { display: flex; align-items: center; justify-content: center; text-align: center; color: #555; font-size: 12px; }
 .doc-fila { display: block; width: 100%; text-align: left; background: var(--tarjeta, #fff); border: 1px solid var(--linea); border-radius: 12px; padding: 11px 13px; margin: 0 0 8px; font: inherit; color: inherit; }
 .doc-fila b { display: block; }
 .doc-fila small { display: block; color: var(--texto-2); margin-top: 2px; }

@@ -107,7 +107,7 @@
       kv('Entidad', [g.entidad, g.cif, g.direccion, g.representante, g.cargo].filter(Boolean).join(' · ')) + kv('Personas', (p.adultos || 0) + ' adultos · ' + (p.ninos || 0) + ' niños · ' + (p.bebes || 0) + ' bebés') +
       kv('Habitaciones', [h.matrimonios && h.matrimonios + ' matrimonios', h.comparten && h.comparten + ' compartidas', h.individual && h.individual + ' individuales', h.literas && h.literas + ' en literas', h.movilidad && h.movilidad + ' con movilidad reducida', h.observaciones,
         (h.eleccion || []).length && 'elegidas: ' + h.eleccion.map(function (a) { return a.habitacion + ' (' + a.personas + ')'; }).join(', ')].filter(Boolean).join(' · ')) +
-      kv('Alergias (anónimas)', (f.alergias || []).map(function (a) { return a.persona + ': ' + (a.alergenos || []).concat(a.otras ? [a.otras] : []).join(', '); }).join(' · ')) + '</table>' +
+      kv('Alergias (anónimas)', d.archivado ? 'Archivadas el ' + legible(d.archivado) : (f.alergias || []).map(function (a) { return a.persona + ': ' + (a.alergenos || []).concat(a.otras ? [a.otras] : []).join(', '); }).join(' · ')) + '</table>' +
       '<h4>Servicios por día</h4><table class="hd-tabla">' + Object.keys(por).sort().map(function (t) { return kv(corto(t), por[t].join(' · ')); }).join('') + '</table></div>';
   }
   window.DOCS = { hoja: hoja, condicionesVistas: condicionesVistas, formulario: formulario, aPagar: aPagar, TITULO: TITULO };

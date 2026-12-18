@@ -30,6 +30,7 @@
  *   DB.archivarDocumento(idEmision, pdf)  → { nombre, enlace } u { omitido }  (guarda su PDF una sola vez)
  *   DB.verHistorial(id, comprobar)        → { documentos, cambios }
  *   DB.verDocumento(idEmision)            → { tipo, version, el, datos, contrato? }
+ *   DB.archivarDatos(ids)                → { archivadas, omitidas, estado }  (2.11.0: la app deja de recibir firma, DNI y alergias)
  *   DB.completarAceptados()               → { completados, sinDatos, estado }  (administración)
  *   DB.leerFirma(enlace) / DB.enviarFirma(enlace, datos) / DB.adjuntarComprobante(enlace, datos)
  *   DB.archivarFirma(enlace, pdf) / DB.adjuntarComprobantePago(enlace, datos) (página pública de firma)
@@ -90,6 +91,7 @@
     emitirDocumento: async function (id, tipo, opciones) { return llamar('emitir', Object.assign({ id: id, tipo: tipo }, opciones || {})); },
     verHistorial: async function (id, comprobar) { return llamar('historial', { id: id, comprobar: !!comprobar }); },
     verDocumento: async function (eid) { return llamar('emisionVer', { eid: eid }); },
+    archivarDatos: async function (ids) { return llamar('archivarDatos', { ids: ids || [] }); },
     completarAceptados: async function () { return llamar('completarAceptados'); },
     leerFirma: async function (enlace) { return llamar('firmaLeer', {}, String(enlace || '')); },
     enviarFirma: async function (enlace, datos) { return llamar('firmaEnviar', datos || {}, String(enlace || '')); },

@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.10.1'; // 2.10.1
+  var VERSION = '2.11.0'; // 2.11.0
   var VERSION_FECHA = '18/12/2026'; // 2.10.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -303,7 +303,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   }
 
   // ---------------- Navegación ----------------
-  var TITULOS = { calendario: 'Calendario', reservas: 'Reservas', nueva: 'Nueva reserva', editar: 'Editar reserva', reserva: 'Reserva', gestionar: 'Gestionar', ficha: 'Ficha de la reserva', ajustes: 'Ajustes', admin: 'Administración', servicios: 'Servicios y datos', hoja: 'Hoja de estancia', formulario: 'Formulario del grupo', reparto: 'Reparto de habitaciones', habitaciones: 'Hoja de habitaciones', contrato: 'Condiciones', historial: 'Historial y documentos', documento: 'Documento emitido' };
+  var TITULOS = { calendario: 'Calendario', reservas: 'Reservas', nueva: 'Nueva reserva', editar: 'Editar reserva', reserva: 'Reserva', gestionar: 'Gestionar', ficha: 'Ficha de la reserva', ajustes: 'Ajustes', archivar: 'Archivar datos', admin: 'Administración', servicios: 'Servicios y datos', hoja: 'Hoja de estancia', formulario: 'Formulario del grupo', reparto: 'Reparto de habitaciones', habitaciones: 'Hoja de habitaciones', contrato: 'Condiciones', historial: 'Historial y documentos', documento: 'Documento emitido' };
   function ruta() {
     var h = location.hash.replace(/^#\/?/, '');
     var q = {}, partes = h.split('?');
@@ -399,6 +399,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       case 'editar': return pintarFormulario(r.id, r.q);
       case 'ajustes': return pintarAjustes();
       case 'admin': return pintarAdmin();
+      case 'archivar': return pintarArchivar();  // 2.11.0
       case 'servicios': return pintarServicios(r.id);
       case 'hoja': return pintarHoja(r.id, r.q.modo);
       case 'formulario': return pintarFormularioRecibido(r.id);
@@ -628,7 +629,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         return '<button data-f="' + x[0] + '" class="' + (S.filtro === x[0] ? 'activo' : '') + '">' + x[1] + '</button>';
       }).join('') + '</div>';
     var cuerpo = S.filtro === 'relacion' ? htmlRelacion() : S.filtro === 'findes' ? htmlFindes() : htmlLista();
-    vista.innerHTML = seg + cuerpo;
+    vista.innerHTML = avisoArchivar() + seg + cuerpo;
+    enlazarAvisoArchivar();
     $('#lFiltro').onclick = function (e) { var b = e.target.closest('button'); if (b) { S.filtro = b.dataset.f; pintarReservas(); } };
     if ($('#lCanc')) $('#lCanc').onchange = function () { S.verCanceladas = this.checked; pintarReservas(); };
     if ($('#rModo')) $('#rModo').onclick = function (e) { var b = e.target.closest('button'); if (b) { S.relModo = b.dataset.m; pintarReservas(); } };
@@ -702,7 +704,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         var habsHtml = !aloj ? '—' : (nHabs ? (nHabs + ' hab. · ' + pernoctan(r) + ' pernoctan') : '<span class="rp-ocre">sin reparto</span>');
         var fDat = r.formulario && r.formulario.datos;
         var aler = (r.alergias && r.alergias.length) ? r.alergias : ((fDat && fDat.alergias) || []);
-        var alerHtml = aler.length ? (aler.length + (aler.length === 1 ? ' persona' : ' personas')) : '—';
+        var alerHtml = r.archivado ? 'archivadas' : aler.length ? (aler.length + (aler.length === 1 ? ' persona' : ' personas')) : '—';
         var respHtml = String(r.responsable || '').trim() ? esc(r.responsable) : '<span class="rp-ocre">falta</span>';
         var telHtml = String(r.telefono || '').trim() ? esc(r.telefono) : '<span class="rp-ocre">falta</span>';
         var mailHtml = String(r.email || '').trim() ? esc(r.email) : '<span class="rp-ocre">falta</span>';
@@ -1177,7 +1179,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<p><small>Los cambios posteriores se ajustan en la liquidación.' + (!R.hayEspacios ? ' * Sin incluir el uso de espacios (salón, salas, capilla, garaje).' : (R.consultar ? ' * Sin incluir los conceptos «a consultar».' : '')) + '</small></p>' : ''; // 2.7.1
     // 2.8.1: la firma va como imagen (el PDF archivado no escalaba bien el SVG y la cortaba)
     var firmaSvg = d.firma ? '<div class="ct-firma ct-firma-caja"><img class="ct-firma-img" alt="Firma" src="data:image/svg+xml;base64,' +
-      btoa('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200"><path d="' + esc(d.firma) + '" fill="none" stroke="#123" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>') + '"></div>' : '<div class="ct-firma vacia"></div>';
+      btoa('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200"><path d="' + esc(d.firma) + '" fill="none" stroke="#123" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>') + '"></div>' : d.archivado ? '<div class="ct-firma archivada">Firma archivada. Está en el PDF firmado de Drive.</div>' : '<div class="ct-firma vacia"></div>';
     if (doc.observaciones || d.observaciones) pre += '<h3 class="ct-h">OBSERVACIONES DEL GRUPO</h3><p>' + esc(doc.observaciones || d.observaciones) + '</p>';  // 2.8.0
     return '<div class="hoja-doc contrato-doc">' + pre + cuerpo +
       '<h3 class="ct-h">INFORMACIÓN ' + (c.basico ? 'COMPLETA ' : '') + 'SOBRE PROTECCIÓN DE DATOS</h3>' + String(c.datos || '').split(/\n+/).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
@@ -1185,7 +1187,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       (c.comunicaciones ? '<p><b>' + (d.firmado && (d.comunicaciones || doc.comunicaciones) ? '☑' : '☐') + '</b> ' + esc(c.comunicaciones) + '</p>' : '') +
       (c.autorizacion ? '<p><b>Declaración:</b> ' + esc(c.autorizacion) + '</p>' : '') +
       '<div class="ct-firmas"><div><small>Por el prestador del servicio</small><div class="ct-firma ct-firma-caja"><img class="ct-sello" alt="Sello de la Administración diocesana" src="img/sello-economo.png"></div><b>' + esc(casa.firmante || '') + '</b><br>' + esc(casa.cargo || '') + '</div>' +
-      '<div><small>Por el cliente</small>' + firmaSvg + '<b>' + esc(d.nombre || '') + '</b>' + (d.dni ? '<br>DNI ' + esc(d.dni) : '') + (d.cargo ? ' · ' + esc(d.cargo) : '') +
+      '<div><small>Por el cliente</small>' + firmaSvg + '<b>' + esc(d.nombre || '') + '</b>' + (d.dni ? '<br>DNI ' + esc(d.dni) : d.archivado ? '<br>DNI (archivado)' : '') + (d.cargo ? ' · ' + esc(d.cargo) : '') +
       (d.firmado ? '<br><small>Firmado electrónicamente el ' + esc(marcaLegible(d.firmadoEl)) + '</small>' : '') + '</div></div></div>';
   }
   function pintarContrato(id) {
@@ -1202,7 +1204,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       vista.innerHTML = botonVolver() + '<div class="hoja-barra"><div class="fila-btns">' +
         (!d.firmado ? '<button class="btn sec" id="ctEnviar">Enviar para aceptar</button>' : '') +
         '<button class="btn" id="ctPdf">Imprimir / PDF</button></div>' +
-        (d.firmado ? '<p class="sub" style="margin:8px 0 0">Aceptado y firmado por <b>' + esc(d.nombre) + '</b> el ' + esc(marcaLegible(d.firmadoEl)) + '.</p>'
+        (d.firmado ? '<p class="sub" style="margin:8px 0 0">Aceptado y firmado por <b>' + esc(d.nombre) + '</b> el ' + esc(marcaLegible(d.firmadoEl)) + '.' + (d.archivado ? '<br>' + textoArchivado(d.archivado) : '') + '</p>'
           : '<p class="sub" style="margin:8px 0 0">Vista previa: el grupo aún no lo ha aceptado.' + (d.incompleto ? ' <b>Falta completar el texto de las condiciones en Administración › Contrato.</b>' : '') + '</p>') + '</div>' +
         '<div class="hoja-marco">' + htmlDocCt + '</div>' + pieVolver;
       enlazarVolver(null, dest, true);
@@ -1340,7 +1342,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 
     var fDat = r.formulario && r.formulario.datos;
     var aler = (r.alergias && r.alergias.length) ? r.alergias : ((fDat && fDat.alergias) || []);
-    var alerHtml = aler.length
+    var alerHtml = r.archivado ? 'Archivadas el ' + esc(legible(r.archivado.slice(0, 10))) : aler.length
       ? '<span class="ficha-ambar">' + aler.length + (aler.length === 1 ? ' persona' : ' personas') + '</span>'
       : 'Sin alergias';
 
@@ -1440,6 +1442,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         '<div class="dato' + (!r.email ? ' falta-email' : '') + '"><span>Email</span><span>' + (r.email ? '<a href="mailto:' + esc(r.email) + '">' + esc(r.email) + '</a>' : 'Sin email') + '</span></div>' : '') +
       (aloj ? '<div class="dato"><span>Personas</span><span>' + (r.personas || 0) + ' · pernoctan ' + pernoctan(r) + '</span></div>' : '') +
       (r.observaciones ? '<div class="dato"><span>Observaciones</span><span>' + esc(r.observaciones) + '</span></div>' : '') +
+      (r.archivado ? '<div class="dato"><span>Datos personales</span><span>Archivados el ' + esc(legible(r.archivado.slice(0, 10))) + '</span></div>' : '') +
       (r.estado === 'Provisional' && !bloq ? '<div class="dato"><span>Aviso a 1 mes</span><span>' + (r.avisoEnviado ? 'Enviado el ' + esc(r.avisoEnviado) : 'Pendiente') + '</span></div>' : '') +
       '<p class="sub" style="margin:8px 0 0;font-size:12px">Creada por ' + esc(r.creadoPor || '—') + entreParen(marcaLegible(r.creadoEl)) +
       (r.modificadoPor && (marcaLegible(r.modificadoEl) !== marcaLegible(r.creadoEl) || r.modificadoPor !== r.creadoPor)
@@ -1936,7 +1939,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div class="tarjeta"><h2>Servicios por día</h2>' + bloquesDias + '</div></div>' +
       '<div class="tarjeta"><h2>Datos para los documentos</h2>' +
       campo('gRep', 'Representante que firma', g.representante, ' maxlength="120"') +
-      campo('gDni', 'DNI', g.dni, ' maxlength="30"') +
+      (r.archivado ? campo('gDni', 'DNI (archivado: está en la hoja y en el PDF firmado)', '', ' disabled') : campo('gDni', 'DNI', g.dni, ' maxlength="30"')) +
       '<details class="sv-entidad"' + (((g.entidad || '').trim() || (g.cif || '').trim() || (g.direccion || '').trim() || (g.cargo || '').trim()) ? ' open' : '') + '>' +
         '<summary><span>Datos de la entidad (solo si el documento va a su nombre)</span><span class="sv-ent-flecha" aria-hidden="true">›</span></summary>' +
         '<div class="sv-entidad-cuerpo">' +
@@ -2258,7 +2261,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       if (ruta().vista !== 'documento') return;
       var h = htmlEmision(e), tit = (NOMBRE_EMISION[e.tipo] || e.tipo) + (['aceptado', 'condiciones'].indexOf(e.tipo) < 0 ? ' v' + e.version : '');
       vista.innerHTML = '<div class="hoja-barra">' + (h ? '<div class="fila-btns"><button class="btn" id="doPdf">Imprimir / PDF</button></div>' : '') +
-        '<p class="sub" style="margin:8px 0 0"><b>' + esc(tit) + '</b> · ' + esc(marcaLegible(e.el)) + ' · ' + esc(e.por || '—') + (e.motivo ? ' · ' + esc(e.motivo) : '') + (e.archivo ? '<br>Archivo en Drive: ' + esc(e.archivo) : '') + '</p></div>' +
+        '<p class="sub" style="margin:8px 0 0"><b>' + esc(tit) + '</b> · ' + esc(marcaLegible(e.el)) + ' · ' + esc(e.por || '—') + (e.motivo ? ' · ' + esc(e.motivo) : '') + (e.archivo ? '<br>Archivo en Drive: ' + esc(e.archivo) : '') + (e.datos && e.datos.archivado && ['condiciones', 'formulario'].indexOf(e.tipo) >= 0 ? '<br>' + textoArchivado(e.datos.archivado) : '') + '</p></div>' +
         (h ? '<div class="hoja-marco">' + h + '</div>' : '');
       enlazarVolver(null, dest, true);
       if ($('#doPdf')) $('#doPdf').onclick = function () { imprimirDoc('imprimiendo-hoja', tit + ' · ' + ((reserva(id) || {}).grupo || '')); };
@@ -2711,7 +2714,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div class="tarjeta"><h2>Contacto y datos para documentos</h2>' +
       fila('Responsable', c.responsable != null ? c.responsable : '', r.responsable, 'responsable', true) +
       fila('Teléfono', c.telefono, r.telefono, 'teléfono', true) + fila('Correo', c.email, r.email, 'correo', true) +
-      fila('Representante', g.representante, gd.representante || '', null, true) + fila('DNI', g.dni, gd.dni || '', 'DNI', true) +
+      fila('Representante', g.representante, gd.representante || '', null, true) + (r.archivado ? '<div class="dato"><span>DNI</span><span>Archivado</span></div>' : fila('DNI', g.dni, gd.dni || '', 'DNI', true)) +
       '<details class="sv-entidad fr-entidad"' + (hayEntForm ? ' open' : '') + '>' +
         '<summary><span>Datos de la entidad' + (hayEntForm ? '' : ' <span class="falta-ocre">Sin rellenar</span>') + '</span><span class="sv-ent-flecha" aria-hidden="true">›</span></summary>' +
         '<div class="sv-entidad-cuerpo">' +
@@ -2727,7 +2730,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         planoFormHtml + avisoNoLibresHtml +
         '<div class="dato"><span>Habitaciones que proponen</span><span>' + esc(txtElec) + '</span></div>' +
         (h.observaciones ? fila('Observaciones', h.observaciones) : '') + '</div>' : '') +
-      '<div class="tarjeta"><h2>Alergias</h2>' + ((d.alergias || []).length ? d.alergias.map(function (a) {
+      '<div class="tarjeta"><h2>Alergias</h2>' + (r.archivado ? '<p class="sub">Archivadas el ' + esc(legible(r.archivado.slice(0, 10))) + '.</p>' : (d.alergias || []).length ? d.alergias.map(function (a) {
         return '<div class="dato"><span>Persona ' + esc(a.persona) + '</span><span>' + esc(a.alergenos.concat(a.otras ? [a.otras] : []).join(', ')) + '</span></div>';
       }).join('') : '<p class="sub">Ninguna.</p>') + '</div>' +
       '<div class="tarjeta"><h2>Protección de datos</h2>' +
@@ -3304,7 +3307,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     // 5. Alergias anónimas (A, B, C… con alérgenos y «Otras»)
     var aler = (r.alergias && r.alergias.length) ? r.alergias : ((fDat && fDat.alergias) || []);
     var secAler = bloq ? '' : '<h4>Alergias e intolerancias (anónimas)</h4>' +
-      (aler.length ? '<div class="hf-aler">' + aler.map(function (a) {
+      (r.archivado ? '<p class="hf-sub">Archivadas el ' + esc(legible(r.archivado.slice(0, 10))) + '.</p>' : aler.length ? '<div class="hf-aler">' + aler.map(function (a) {
         var lista = (a.alergenos || []).concat(a.otras ? [a.otras] : []).join(', ');
         return '<span class="hf-chip"><b>Persona ' + esc(a.persona) + ':</b> ' + esc(lista) + '</span>';
       }).join(' ') + '</div>' : '<p class="hf-sub">Ninguna.</p>');
@@ -3417,6 +3420,43 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     };
   }
 
+  // ---------------- 2.11.0 · Archivar datos personales (firma, DNI y alergias) ----------------
+  function textoArchivado(el) { return 'Firma, DNI y alergias archivados el ' + esc(legible(String(el).slice(0, 10))) + '. Siguen en la hoja y en Drive.'; }
+  function porArchivar() { return ordenar(reservas().filter(function (r) { return r.archivable; })); }
+  function avisoArchivar() {
+    var n = porArchivar().filter(function (r) { return r.archivable === 'si'; }).length;
+    return n ? '<button type="button" class="aviso-suave aviso-arch" id="avArch"><b>' + (n === 1 ? '1 reserva terminada lista' : n + ' reservas terminadas listas') + ' para archivar sus datos personales</b><br>Revisar ›</button>' : '';
+  }
+  function enlazarAvisoArchivar() { if ($('#avArch')) $('#avArch').onclick = function () { ir('archivar'); }; }
+  function pintarArchivar() {
+    var l = porArchivar(), hay = l.some(function (r) { return r.archivable === 'si'; });
+    vista.innerHTML = '<div class="tarjeta"><h2>Archivar datos personales</h2>' +
+      '<p class="sub" style="margin:0 0 8px">Han pasado más de 90 días desde la salida, con la liquidación enviada y cobrada. Al archivar, la app deja de mostrar la <b>firma</b>, el <b>DNI</b> y las <b>alergias</b>.</p>' +
+      '<p class="sub" style="margin:0 0 12px">No se borra nada de la hoja ni de Drive. El grupo, las fechas, los importes y las liquidaciones se siguen viendo.</p>' +
+      (l.length ? l.map(function (r) {
+        var ok = r.archivable === 'si';
+        return '<label class="arch-fila"><input type="checkbox" data-arch="' + esc(r.id) + '"' + (ok ? ' checked' : ' disabled') + '><span><b>' + esc(r.grupo) + '</b><small>' + esc(legible(r.entrada)) + ' → ' + esc(legible(r.salida)) +
+          (ok ? '' : '<br>Falta su PDF firmado en Drive. Abre la reserva en Gestionar para que se cree y vuelve aquí.') + '</small></span>' +
+          '<button type="button" class="enlace" data-ver="' + esc(r.id) + '">Ver</button></label>';
+      }).join('') : '<p class="vacio">No hay reservas pendientes de archivar.</p>') + '</div>' +
+      '<div class="form-espacio"></div><div class="pie-form"><button type="button" class="btn borde js-volver">‹ Volver</button>' + (hay ? '<button type="button" class="btn" id="arSi">Archivar datos personales</button>' : '') + '</div>';
+    enlazarVolver(null, 'reservas', true);
+    $$('[data-ver]').forEach(function (b) { b.onclick = function (e) { e.preventDefault(); ir('gestionar/' + encodeURIComponent(b.dataset.ver)); }; });
+    if ($('#arSi')) $('#arSi').onclick = function () {
+      if (S.sinConexion) return toast('Sin conexión.', true);
+      var ids = $$('[data-arch]').filter(function (c) { return c.checked && !c.disabled; }).map(function (c) { return c.dataset.arch; });
+      if (!ids.length) return toast('Marca alguna reserva.', true);
+      confirmar('La app dejará de mostrar la firma, el DNI y las alergias de <b>' + ids.length + (ids.length === 1 ? ' reserva' : ' reservas') + '</b>. Seguirán en la hoja y en Drive. Desde la app no se puede deshacer.', 'Archivar').then(function (si) {
+        if (!si) return;
+        cargando(true);
+        usarDB(function () { return DB.archivarDatos(ids); }).then(function (d) {
+          toast((d.archivadas === 1 ? '1 reserva archivada' : d.archivadas + ' reservas archivadas') + (d.omitidas.length ? ' · no se pudo: ' + d.omitidas.join(', ') : ''), !!d.omitidas.length);
+          if (ruta().vista === 'archivar') pintarArchivar();
+        }).catch(function (e) { toast(e.message, true); }).then(function () { cargando(false); });
+      });
+    };
+  }
+
   function pintarAjustes() {
     var c = lsGet('cache'), aj = S.datos.ajustes || {};
     vista.innerHTML =
@@ -3427,6 +3467,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div class="dato"><span>Plazas disponibles</span><span>' + capacidadDisponible() + '</span></div>' +
       '<div class="dato"><span>Horario por defecto</span><span>Entrada ' + esc(aj.horaEntrada || '12:00') + ' · Salida ' + esc(aj.horaSalida || '16:00') + '</span></div></div>' +
       (S.datos.esAdmin ? '<div class="tarjeta"><h2>Administración</h2><p class="sub" style="margin:0 0 10px">Precios, edades, datos de la casa, contrato, consumos y textos de los documentos.</p><button class="btn ancho" id="aAdmin">Abrir Administración</button></div>' : '') +
+      '<div class="tarjeta"><h2>Datos personales</h2><p class="sub" style="margin:0 0 10px">Pasados 90 días de la salida, con la liquidación enviada y cobrada, se archivan la firma, el DNI y las alergias.' + (porArchivar().length ? ' <b>Pendientes: ' + porArchivar().length + '.</b>' : ' No hay ninguna pendiente.') + '</p><button class="btn borde ancho" id="aArch">Archivar datos personales</button></div>' +
       '<details class="tarjeta mant"><summary>Mantenimiento (solo administración)</summary>' +
       '<p class="sub">Aviso de prueba: comprueba que llegan los avisos de reservas provisionales a ' + esc(aj.avisoPara || 'la cuenta de la casa') + '.</p>' +
       '<button class="btn borde ancho" id="aProbar">Enviar un aviso de prueba</button>' +
@@ -3463,6 +3504,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         if (!ok) return; window.__GAS_RESET__ && window.__GAS_RESET__(); lsDel('demoIniciada2'); lsDel('cache'); location.reload();
       });
     };
+    $('#aArch').onclick = function () { ir('archivar'); };
     if ($('#aAdmin')) $('#aAdmin').onclick = function () { ir('admin'); };
     $('#aSalir').onclick = function () { confirmar('Tendrás que volver a escribir la clave para entrar.', 'Cerrar sesión', true).then(function (ok) { if (ok) salir(); }); };
   }
