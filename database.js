@@ -24,7 +24,12 @@
  *   DB.actualizarPresupuesto(id, importe) → { id, enlace, actualizadoEl, version }  (2.8.0: version si ya estaba aceptado)
  *   DB.verComprobante(id)                 → { nombre, tipo, mime, base64, comprobanteEl }
  *   DB.verComprobantePago(id)             → { nombre, tipo, mime, base64, comprobanteEl }
- *   DB.archivarDocumento(id, tipo, pdf, importe, version) → { nombre, enlace }  (2.8.0: version solo en «presupuesto_act»)
+ *   2.10.0 · Documentos emitidos (copias fijas con versión; nunca se sustituyen):
+ *   DB.emitirDocumento(id, tipo, { enviado, descontar }) → { emision, datos, enlace, estado }  (tipo: presupuesto | actualizado | liquidacion)
+ *   DB.archivarDocumento(idEmision, pdf)  → { nombre, enlace } u { omitido }  (guarda su PDF una sola vez)
+ *   DB.verHistorial(id, comprobar)        → { documentos, cambios }
+ *   DB.verDocumento(idEmision)            → { tipo, version, el, datos, contrato? }
+ *   DB.completarAceptados()               → { completados, sinDatos, estado }  (administración)
  *   DB.leerFirma(enlace) / DB.enviarFirma(enlace, datos) / DB.adjuntarComprobante(enlace, datos)
  *   DB.archivarFirma(enlace, pdf) / DB.adjuntarComprobantePago(enlace, datos) (página pública de firma)
  *   DB.anotar(id, tipo, texto)            → { id, estado }   (bitácora: nota, enlace enviado, presupuesto/contrato/liquidación enviados, señal)
@@ -80,11 +85,15 @@
     actualizarPresupuesto: async function (id, importe) { return llamar('contratoActualizarPresupuesto', { id: id, importe: importe || 0 }); },
     verComprobante: async function (id) { return llamar('comprobanteVer', { id: id }); },
     verComprobantePago: async function (id) { return llamar('comprobantePagoVer', { id: id }); },
-    archivarDocumento: async function (id, tipo, pdf, importe, version) { return llamar('archivarDocumento', { id: id, tipo: tipo, pdf: pdf, importe: importe == null ? '' : importe, version: version || '' }); },
+    archivarDocumento: async function (eid, pdf) { return llamar('archivarDocumento', { eid: eid, pdf: pdf }); },
+    emitirDocumento: async function (id, tipo, opciones) { return llamar('emitir', Object.assign({ id: id, tipo: tipo }, opciones || {})); },
+    verHistorial: async function (id, comprobar) { return llamar('historial', { id: id, comprobar: !!comprobar }); },
+    verDocumento: async function (eid) { return llamar('emisionVer', { eid: eid }); },
+    completarAceptados: async function () { return llamar('completarAceptados'); },
     leerFirma: async function (enlace) { return llamar('firmaLeer', {}, String(enlace || '')); },
     enviarFirma: async function (enlace, datos) { return llamar('firmaEnviar', datos || {}, String(enlace || '')); },
     adjuntarComprobante: async function (enlace, datos) { return llamar('firmaComprobante', datos || {}, String(enlace || '')); },
-    archivarFirma: async function (enlace, pdf) { return llamar('firmaArchivo', { pdf: pdf }, String(enlace || '')); },
+    archivarFirma: async function (enlace, pdf, tipo) { return llamar('firmaArchivo', { pdf: pdf, tipo: tipo || 'condiciones' }, String(enlace || '')); },
     adjuntarComprobantePago: async function (enlace, datos) { return llamar('firmaComprobantePago', datos || {}, String(enlace || '')); },
     anotar: async function (id, tipo, texto) { return llamar('anotar', { id: id, tipo: tipo, texto: texto || '' }); },
     prepararFormulario: async function (id) { return llamar('formularioEnlace', { id: id }); },

@@ -48,7 +48,7 @@
       return mensaje('Enlace no disponible', d.motivo || 'Para cualquier cosa, contacte con la Casa.', d.casa);
     }
     $('#fgGrupo').textContent = d.reserva.grupo + ' · ' + legible(d.reserva.entrada) + ' a ' + legible(d.reserva.salida);
-    if (d.firmado) return yaFirmado();
+    if (d.firmado) { INFO.aceptado = d.aceptado || null; return yaFirmado(); }
     // 2.5.3: si el grupo aún no envió el formulario, puede poner sus personas y quitar comidas
     if (d.editable) ED = { pax: Object.assign({ adultos: 0, ninos: 0, bebes: 0 }, d.editable.pax), quitadas: {} };
     if (ED) (d.editable.quitadas || []).forEach(function (k) { ED.quitadas[k] = true; });
@@ -129,23 +129,27 @@
     });
     return html2pdfCarga;
   }
+  /** 2.10.0: archiva los dos documentos: las condiciones firmadas y el presupuesto aceptado (uno detrás de otro). */
   function archivarCopiaFirmada() {
-    cargarHtml2Pdf().then(function (html2pdf) {
+    archivarUno('condiciones', copia()).then(function () { if (INFO.aceptado) return archivarUno('aceptado', DOCS.hoja(INFO.aceptado)); });
+  }
+  function archivarUno(tipo, html) {
+    return cargarHtml2Pdf().then(function (html2pdf) {
       var cont = document.createElement('div');
-      cont.className = 'pdf-archivo-firma';
-      cont.innerHTML = copia();
+      cont.className = 'pdf-archivo-firma' + (tipo === 'aceptado' ? ' pdf-archivo' : '');
+      cont.innerHTML = html;
       var opt = {
         margin: [14, 14, 14, 14],
         image: { type: 'jpeg', quality: 0.85 },
         html2canvas: { scale: 1.5, useCORS: true, backgroundColor: '#ffffff', logging: false },
         jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['.ct-firmas', '.pre-fila'] }
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.ct-firmas', '.pre-fila', '.hd-fin', '.hd-pie', '.hd-tabla tr'] }
       };
       return html2pdf().set(opt).from(cont).outputPdf('datauristring');
     }).then(function (uri) {
       var s = String(uri || ''), coma = s.indexOf(',');
       var b64 = (coma >= 0 ? s.slice(coma + 1) : s).trim();
-      if (b64) return DB.archivarFirma(TOKEN, b64);
+      if (b64) return DB.archivarFirma(TOKEN, b64, tipo);
     }).catch(function (e) {
       console.warn('No se pudo archivar el PDF de las condiciones:', e);
     });
@@ -203,7 +207,7 @@
     var n = Math.round((Number(v) || 0) * 100) / 100, e = Math.floor(n), c = Math.round((n - e) * 100);
     return String(e).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (c ? ',' + (c < 10 ? '0' : '') + c : '') + ' €';
   }
-  function resumenActual() { return ED ? resumenLocal() : INFO.resumen; }
+  function resumenActual() { return ED && ED.tocado ? resumenLocal() : INFO.resumen; }  // 2.10.0: sin tocar nada, el de la Casa (es el que se firma)
   var SIN_PAX = 'Sin número de personas no se puede hacer el presupuesto. Se actualizará al confirmar los detalles, antes de la llegada.';
   /** Las líneas del presupuesto (también para el PDF). */
   function htmlResumen(R, enDoc) {
@@ -613,9 +617,11 @@
     var obs = $('#fObs') ? $('#fObs').value.trim().slice(0, 500) : '';  // 2.8.0
     var datos = { nombre: nom, telefono: tel, email: mail, entidad: ent, dni: dni, cargo: car, domicilio: dom, cif: cif, acepto: true, imagenes: img, comunicaciones: com, firma: firma, observaciones: obs };
     var R = resumenActual();
+    datos.huella = INFO.huella || ''; datos.importeVisto = R && totalPax(R.personas) ? R.total : 0;  // 2.10.0: se firma exactamente lo que hay en pantalla
     if (ED && ED.tocado) { datos.pax = ED.pax; datos.quitadas = Object.keys(ED.quitadas); }
     DB.enviarFirma(TOKEN, datos).then(function (r) {
-      INFO.resumen = R; ED = null;  // 2.5.3: queda el presupuesto aceptado
+      INFO.aceptado = r.aceptado || null; INFO.hasta = r.hasta || '';  // 2.10.0
+      INFO.resumen = (r.documento && r.documento.presupuesto) || R; ED = null;  // 2.5.3: queda el presupuesto aceptado
       INFO.documento.presupuesto = totalPax(R && R.personas) ? R : null;
       INFO.documento.observaciones = obs; INFO.documento.horarios = INFO.horarios;  // 2.8.0
       INFO.firmado = { firmadoEl: r.recibido || r.firmadoEl, nombre: nom, dni: dni, cargo: car, domicilio: dom, cif: cif, entidad: ent, imagenes: img, comunicaciones: com, firma: firma,
@@ -623,12 +629,44 @@
       archivarCopiaFirmada();  // 2.6.3: empieza en cuanto el puente confirma la firma, antes de pintar fin()
       fin();
     }).catch(function (e) {
+      if (e.codigo === 'CAMBIADO') return recargarCambiado();  // 2.10.0
       b.disabled = false; b.textContent = 'Aceptar y firmar';
       toast(e.message || 'No se pudo firmar. Inténtelo de nuevo.', true);
     });
   }
 
+  /** 2.10.0: el presupuesto o las condiciones cambiaron mientras el grupo leía: se enseña lo nuevo, sin perder sus datos, y vuelve a firmar. */
+  function recargarCambiado() {
+    var CAMPOS = ['fNom', 'fTel', 'fMail', 'fDni', 'fCar', 'fEnt', 'fCif', 'fDom', 'fObs'], v = {};
+    CAMPOS.forEach(function (id) { if ($('#' + id)) v[id] = $('#' + id).value; });
+    var entAbierta = $('#dEntidad') && $('#dEntidad').open;
+    DB.leerFirma(TOKEN).then(function (d) {
+      if (!d.abierto || d.firmado) return location.reload();
+      INFO = d; trazos = [];
+      ED = d.editable ? { pax: Object.assign({ adultos: 0, ninos: 0, bebes: 0 }, d.editable.pax), quitadas: {} } : null;
+      if (ED) (d.editable.quitadas || []).forEach(function (k) { ED.quitadas[k] = true; });
+      pintar();
+      CAMPOS.forEach(function (id) { if ($('#' + id) && v[id] != null) $('#' + id).value = v[id]; });
+      if (entAbierta) $('#dEntidad').open = true;
+      actualizarHuecos(); window.scrollTo(0, 0);
+      var m = document.createElement('div'); m.className = 'fg-modal';
+      m.innerHTML = '<div class="fg-modal-caja"><p><b>El presupuesto o las condiciones han cambiado mientras los leía.</b></p><p>Todavía no se ha firmado nada. Ya tiene en pantalla la versión nueva: revísela y, si está de acuerdo, vuelva a firmar.</p><button type="button" class="b-pri">Revisar la versión nueva</button></div>';
+      document.body.appendChild(m); m.querySelector('button').onclick = function () { m.remove(); };
+    }).catch(function () { location.reload(); });
+  }
+
   // ---------------- Después de firmar ----------------
+  /** 2.10.0: botones para guardar los dos documentos y hasta cuándo están disponibles. */
+  function botonesDocs() {
+    return '<p class="hint">Sus documentos, tal como se firmaron. Puede guardarlos en PDF' + (INFO.hasta ? ' desde este mismo enlace hasta el ' + esc(legible(INFO.hasta)) : '') + '.</p>' +
+      '<button type="button" class="b-sec b-fin" id="bCopia">Condiciones firmadas (PDF)</button>' +
+      (INFO.aceptado ? '<button type="button" class="b-sec b-fin" id="bAcep">Presupuesto aceptado (PDF)</button>' : '');
+  }
+  function docsImprimir() { return '<div class="imprimir-solo" id="impCond">' + copia() + '</div>' + (INFO.aceptado ? '<div class="imprimir-solo no-imp" id="impAcep">' + DOCS.hoja(INFO.aceptado) + '</div>' : ''); }
+  function enlazarDocs() {
+    $('#bCopia').onclick = function () { imprimir('Condiciones', 'impCond'); };
+    if ($('#bAcep')) $('#bAcep').onclick = function () { imprimir('Presupuesto aceptado', 'impAcep'); };
+  }
   function copia() {
     var f = INFO.firmado;
     return htmlDoc(f.documento || INFO.documento, { representante: f.nombre, dni: f.dni, cargo: f.cargo, domicilio: f.domicilio, cif_cliente: f.cif, entidad: f.entidad || (INFO.reserva && INFO.reserva.grupo) || '', entidadPropia: f.entidad, firmadoEl: f.firmadoEl }, f.firma, f.imagenes, f.comunicaciones);
@@ -643,14 +681,13 @@
       bloqueSenal(false) +
       presupuesto() +
       '<div class="fin" style="padding-top:10px">' +
-      '<p class="hint">Puede guardar una copia en PDF de las condiciones firmadas.</p>' +
-      '<button type="button" class="b-sec b-fin" id="bCopia">Ver / guardar copia (PDF)</button>' +
+      botonesDocs() +
       '<button type="button" class="b-pri b-fin" id="bTerminar">Terminar</button></div>' +
-      '<div class="imprimir-solo">' + copia() + '</div>';
+      docsImprimir();
     window.scrollTo(0, 0);
     enlazarPago();
     enlazarSenal();
-    $('#bCopia').onclick = imprimir;
+    enlazarDocs();
     $('#bTerminar').onclick = function () { $('#fgGrupo').textContent = ''; vista.innerHTML = '<div class="fin adios"><h2>Gracias, le esperamos pronto.</h2></div>'; };
   }
   function yaFirmado() {
@@ -662,11 +699,14 @@
       presupuesto() +
       '<div class="card fin"><div class="ic" aria-hidden="true">✓</div><h2>Condiciones aceptadas</h2>' +
       '<p class="hint">Aceptadas y firmadas por ' + esc(f.nombre) + ' el ' + esc(marca(f.firmadoEl)) + '.</p>' +
-      '<button type="button" class="b-sec b-fin" id="bCopia">Ver / guardar copia (PDF)</button></div>' +
-      '<div class="imprimir-solo">' + copia() + '</div>';
+      botonesDocs() + '</div>' +
+      docsImprimir();
     enlazarPago();
     enlazarSenal();
-    $('#bCopia').onclick = imprimir;
+    enlazarDocs();
   }
-  function imprimir() { document.title = 'Condiciones · ' + (INFO.reserva ? INFO.reserva.grupo : ''); window.print(); }
+  function imprimir(titulo, id) {
+    ['impCond', 'impAcep'].forEach(function (x) { if ($('#' + x)) $('#' + x).classList.toggle('no-imp', x !== id); });
+    document.title = titulo + ' · ' + ((id === 'impAcep' && INFO.aceptado.grupo) || (INFO.reserva ? INFO.reserva.grupo : '')); window.print();
+  }
 })();

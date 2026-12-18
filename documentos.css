@@ -1,0 +1,51 @@
+/* 2.10.0 · Hojas de documentos (presupuesto aceptado) en la página del grupo. Mismas reglas que styles.css de la app. */
+.hoja-doc { background: #fff; color: #1a1a1a; width: 100%; max-width: 794px; min-width: 330px; margin: 0 auto; padding: 28px 28px 22px; box-shadow: var(--sombra); border-radius: 6px; font-size: 13.5px; line-height: 1.45; }
+.hoja-doc h4 { font-family: Georgia, "Times New Roman", serif; color: #85200C; font-size: 16px; margin: 18px 0 6px; }
+.hd-cab { display: flex; justify-content: space-between; gap: 16px; align-items: flex-end; border-bottom: 3px solid #85200C; padding-bottom: 10px; flex-wrap: wrap; }
+.hd-casa { font-family: Georgia, "Times New Roman", serif; font-size: 20px; font-weight: 700; color: #85200C; }
+.hd-dir { font-size: 12px; color: #333; }
+.hd-tit { text-align: right; display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.hd-tit > div { font-family: Georgia, "Times New Roman", serif; font-size: 21px; font-weight: 700; }
+.hd-tit small { font-size: 11.5px; color: #555; }
+.hd-sello { background: #85200C; color: #fff; font-weight: 700; font-size: 12px; letter-spacing: 1.5px; padding: 3px 10px; border-radius: 4px; }
+.hd-sello.liq { background: #1f5f3a; }
+.hd-datos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; margin-top: 12px; }
+.hd-datos small { display: block; font-size: 10.5px; color: #666; letter-spacing: .5px; }
+.hd-aviso { background: #FFF4D6; padding: 8px 10px; border-radius: 6px; margin: 12px 0 0; }
+.hd-tabla { width: 100%; border-collapse: collapse; }
+.hd-tabla th { font-size: 11px; text-transform: uppercase; letter-spacing: .4px; color: #444; padding: 5px 4px; border-bottom: 2px solid #85200C; text-align: center; }
+.hd-tabla td { padding: 5px 4px; border-bottom: 1px solid #ddd5cc; text-align: center; }
+.hd-tabla td small { color: #555; }
+.hd-tabla .l { text-align: left; } .hd-tabla .r { text-align: right; white-space: nowrap; }
+.hd-fin { display: flex; gap: 16px; margin-top: 14px; flex-wrap: wrap; }
+.hd-cond { flex: 1 1 260px; border: 1px solid #ddd5cc; border-radius: 6px; padding: 10px 12px; font-size: 12px; line-height: 1.6; }
+.hd-tot { flex: 0 1 240px; border: 1px solid #85200C; border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; }
+.hd-tot > div { display: flex; justify-content: space-between; gap: 10px; }
+.hd-tot .hd-pend { border-top: 1px solid #ddd5cc; padding-top: 4px; color: #85200C; }
+.hd-tot small { font-size: 10.5px; color: #666; }
+.hd-pie { margin-top: 14px; border-top: 1px solid #ddd5cc; padding-top: 8px; font-size: 12px; }
+.hd-pie span { color: #555; }
+.hd-tabla tr.hd-total td { border-top: 2px solid #85200C; border-bottom: 0; }
+.hd-sello.liq { background: #1E5A37; }
+.hd-datos small { text-transform: uppercase; font-weight: 600; }
+.hd-tot { flex: 0 1 260px; }
+.hd-tot-prin { font-size: 1.05em; }
+.hd-tot-fz { border-top: 1px solid #ddd5cc; padding-top: 5px; margin-top: 2px; }
+.hd-tot-nota { display: block; line-height: 1.35; color: #444 !important; margin-top: 2px; }
+.hd-tot-ast { display: block; line-height: 1.3; color: #666; margin-top: 4px; }
+.hd-doc-nombre { margin-top: 12px; padding-top: 6px; border-top: 1px dotted #ddd5cc; font-size: 12px; color: #666; text-align: center; }
+.hd-horarios { margin-top: 12px; background: #F7F1EA; border-left: 3px solid #85200C; border-radius: 4px; padding: 7px 10px; font-size: 12.5px; line-height: 1.5; }
+.hd-horarios span { color: #555; }
+.hd-sello.acep { background: #85200C; }
+.hd-sello.act { background: #9A6B12; }
+.hd-sello.borr { background: #6F6560; }
+.salto-doc { break-before: page; page-break-before: always; margin-top: 14px; }
+.imprimir-solo .hoja-doc, .pdf-archivo .hoja-doc { font-family: Arial, Helvetica, sans-serif; box-shadow: none; max-width: none; min-width: 0; width: 100%; padding: 0; font-size: 11.5pt; line-height: 1.4; color: #1a1a1a; background: #fff; }
+.imprimir-solo .hd-datos, .pdf-archivo .hd-datos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.imprimir-solo .hd-cab, .imprimir-solo .hd-fin, .pdf-archivo .hd-cab, .pdf-archivo .hd-fin { flex-wrap: nowrap; }
+.imprimir-solo .hd-tit, .pdf-archivo .hd-tit { align-items: flex-end; text-align: right; }
+@media print {
+  .imprimir-solo.no-imp { display: none !important; }
+  .hd-sello, .hd-horarios { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .hd-fin { break-inside: avoid; }
+}
