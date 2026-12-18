@@ -10,7 +10,8 @@
  *
  * Funciones:
  *   DB.conectar({ gestor, clave })        → recuerda quién trabaja
- *   DB.cargarTodo()                       → { reservas, habitaciones, config, ajustes, esAdmin }
+ *   DB.cargarTodo(marca, fresco)          → { reservas, habitaciones, config, ajustes, esAdmin, marca } o { igual: true } si la marca es la última
+ *   2.10.1: las funciones que cambian una reserva devuelven { cambio: { id, reserva }, marca, marcaAntes } en vez de «estado»
  *   DB.guardarReserva(reserva, asignaciones) → { id, solapes, estado }
  *   DB.cancelarReserva(id)                → { id, estado }
  *   DB.borrarReserva(id)                  → { id, estado }
@@ -51,7 +52,7 @@
 
   function llamar(accion, datos, token) {
     if (!URL_DATOS) return Promise.reject(new Error('Falta la dirección de los datos (API_URL en config.js).'));
-    var pet = token ? { token: token, accion: accion, datos: datos || {} } : { clave: sesion.clave, gestor: sesion.gestor, accion: accion, datos: datos || {} };
+    var pet = token ? { token: token, accion: accion, datos: datos || {} } : { clave: sesion.clave, gestor: sesion.gestor, accion: accion, datos: datos || {}, parcial: true };
     return fetch(URL_DATOS, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(pet), redirect: 'follow' })
       .then(function (r) { if (!r.ok) throw new Error('El servidor respondió ' + r.status); return r.json(); })
       .catch(function (e) {
@@ -71,7 +72,7 @@
 
   window.DB = {
     conectar: function (s) { sesion.gestor = String((s && s.gestor) || ''); sesion.clave = String((s && s.clave) || ''); },
-    cargarTodo: async function () { return llamar('inicial'); },
+    cargarTodo: async function (marca, fresco) { return llamar('inicial', { marca: marca || '', fresco: !!fresco }); },
     guardarReserva: async function (reserva, asignaciones, origen) { return llamar('guardarReserva', { reserva: reserva, asignaciones: asignaciones || [], origen: origen || '' }); },
     cancelarReserva: async function (id) { return llamar('cancelarReserva', { id: id }); },
     borrarReserva: async function (id) { return llamar('borrarReserva', { id: id }); },

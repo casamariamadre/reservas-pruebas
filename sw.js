@@ -1,11 +1,11 @@
 /* Guarda la app en el móvil para que abra rápido y sin conexión.
    Al publicar cambios, sube el número de VERSION para que los móviles se actualicen. */
-var VERSION = 'mmp-v2.10.0'; // 2.10.0
+var VERSION = 'mmp-v2.10.1'; // 2.10.1
 var ARCHIVOS = ['./', 'index.html', 'styles.css', 'database.js', 'documentos.js', 'app.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(ARCHIVOS); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(VERSION).then(function (c) { return c.addAll(ARCHIVOS.map(function (a) { return new Request(a, { cache: 'reload' }); })); }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (ks) {
@@ -32,7 +32,14 @@ self.addEventListener('fetch', function (e) {
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // las llamadas a Google no se guardan
-  // Red primero (para recibir siempre la última versión); si no hay conexión, la copia guardada.
+  // 2.10.1: los archivos de la app se sirven de la copia guardada (se abre al momento y siempre es un juego completo de la misma versión).
+  // La versión nueva se instala entera al cambiar VERSION. IMPORTANTE: cualquier cambio en estos archivos exige subir VERSION.
+  var ruta = url.pathname.slice(new URL(self.registration.scope).pathname.length) || './';
+  if (ARCHIVOS.indexOf(ruta) >= 0) {
+    e.respondWith(caches.open(VERSION).then(function (c) { return c.match(ruta); }).then(function (g) { return g || fetch(e.request); }));
+    return;
+  }
+  // Lo demás (páginas de los grupos): red primero; si no hay conexión, la copia guardada.
   e.respondWith(fetch(e.request).then(function (r) {
     var copia = r.clone();
     caches.open(VERSION).then(function (c) { c.put(e.request, copia); });

@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.10.0'; // 2.10.0
+  var VERSION = '2.10.1'; // 2.10.1
   var VERSION_FECHA = '18/12/2026'; // 2.10.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -112,15 +112,91 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   /** Ejecuta una operación de database.js con el gestor actual y guarda el estado actualizado que devuelve. */
   function usarDB(fn) {
     if (S.inactiva) return Promise.reject(new Error(''));
-    DB.conectar({ gestor: S.gestor, clave: S.clave });
-    return fn().then(function (r) { if (r && r.estado) fijarDatos(r.estado); return r; });
+    // 2.10.1: si hay algo guardándose en segundo plano, se espera a que termine (los cambios llegan en orden)
+    return (S.cola || Promise.resolve()).then(function () { return llamarDB(fn); });
   }
-  function cargarTodo() {
+  function llamarDB(fn) {
     DB.conectar({ gestor: S.gestor, clave: S.clave });
-    return DB.cargarTodo().then(function (d) { fijarDatos(d); return d; });
+    return fn().then(function (r) {
+      var todo = r && r.estado && r.estado.reservas ? r.estado : null;  // algunas acciones devuelven además un «estado» de texto
+      if (todo || (r && r.cambio)) S.sec = (S.sec || 0) + 1;
+      if (todo) fijarDatos(todo); else if (r && r.cambio) aplicarCambio(r);
+      return r;
+    });
+  }
+  /** Pide los datos. Si el móvil ya tiene los últimos, el puente no los vuelve a mandar. fresco: leer la hoja de nuevo. */
+  function cargarTodo(fresco) {
+    DB.conectar({ gestor: S.gestor, clave: S.clave });
+    var sec = S.sec || 0;
+    return DB.cargarTodo(S.datos && S.datos.marca, fresco).then(function (d) {
+      if ((S.sec || 0) !== sec || S.pend) return { igual: true };  // se ha guardado algo mientras tanto: lo de aquí es más nuevo
+      if (d.igual) { S.sinConexion = false; S.ultimaCarga = Date.now(); avisoConexion(); return d; }
+      fijarDatos(d); return d;
+    });
   }
 
-  function fijarDatos(d) { S.datos = d; S.sinConexion = false; S.ultimaCarga = Date.now(); lsSet('cache', { datos: d, cuando: Date.now() }); avisoConexion(); }
+  function fijarDatos(d) { S.datos = d; S.sinConexion = false; S.ultimaCarga = Date.now(); guardarCache(); avisoConexion(); }
+  function guardarCache() { lsSet('cache', { datos: S.datos, cuando: S.ultimaCarga || Date.now() }); }
+  /** 2.10.1: el puente devuelve solo la reserva cambiada; se pone en su sitio. */
+  function aplicarCambio(r) {
+    if (!S.datos) return;
+    ponerReserva(r.cambio.id, r.cambio.reserva);
+    var alDia = !!r.marca && !!S.datos.marca && r.marcaAntes === S.datos.marca;
+    S.datos.marca = alDia ? r.marca : '';
+    S.sinConexion = false; guardarCache(); avisoConexion();
+    if (!alDia) { clearTimeout(S.tRefresco); S.tRefresco = setTimeout(function () { if (S.clave && !S.pend) recargar(true); }, 1500); }  // otro gestor ha cambiado algo: se pide el resto
+  }
+  function ponerReserva(id, nueva) {
+    var l = S.datos.reservas, k = -1; l.forEach(function (x, n) { if (x.id === id) k = n; });
+    if (!nueva) { if (k >= 0) l.splice(k, 1); } else if (k >= 0) l[k] = nueva; else l.push(nueva);
+  }
+  /**
+   * 2.10.1: guardar sin esperar. Aplica el cambio en pantalla al momento y lo manda en segundo plano, en orden.
+   * Si falla, se avisa y se puede reintentar o descartar (entonces la reserva vuelve a como estaba).
+   */
+  function guardarEnSegundoPlano(id, cambiar, accion, titulo) {
+    var copia = null;
+    function aplicar() { var r = reserva(id); if (!r) return; copia = JSON.stringify(r); cambiar(r); guardarCache(); }
+    aplicar();
+    S.pend = (S.pend || 0) + 1; S.sec = (S.sec || 0) + 1; pastilla('Guardando…');
+    function intento() {
+      return llamarDB(accion).then(function () { return true; }, function (e) {
+        if (copia && S.datos) { ponerReserva(id, JSON.parse(copia)); guardarCache(); }
+        pastilla('');
+        return new Promise(function (ok) {
+          modal('<p><b>' + esc(titulo) + ': no se ha guardado</b></p><p>' + esc(e.message || 'No se pudo conectar.') + '</p>' +
+            '<div class="fila-btns"><button class="btn borde" data-r="0">Descartar el cambio</button><button class="btn" data-r="1">Reintentar</button></div>', function (ev, cerrar) {
+            var b = ev.target.closest('[data-r]'); if (!b) return;
+            cerrar();
+            if (b.dataset.r === '1') { aplicar(); pastilla('Guardando…'); ok(intento()); } else ok(false);
+          });
+          $('#modal').onclick = (function (antes) { return function (ev) { if (ev.target !== this) antes.call(this, ev); }; })($('#modal').onclick);  // hay que elegir
+        });
+      });
+    }
+    S.cola = (S.cola || Promise.resolve()).then(intento).then(function (bien) {
+      S.pend--; S.sec++;
+      if (!S.pend) pastilla(bien ? 'Guardado' : '', bien ? 1500 : 0);
+      repintarSiToca(id);
+    });
+    return S.cola;
+  }
+  function pastilla(txt, ms) {
+    var p = $('#pastilla');
+    if (!p) { p = document.createElement('div'); p.id = 'pastilla'; p.className = 'pastilla'; p.setAttribute('role', 'status'); document.body.appendChild(p); }
+    clearTimeout(pastilla.t); p.textContent = txt; p.hidden = !txt; p.classList.toggle('ok', txt === 'Guardado');
+    if (ms) pastilla.t = setTimeout(function () { p.hidden = true; }, ms);
+  }
+  window.addEventListener('beforeunload', function (e) { if (S.pend) { e.preventDefault(); e.returnValue = ''; } });
+  /** Vuelve a dibujar la pantalla sin perder el sitio ni lo que estuviera desplegado. */
+  function repintarSiToca(id) {
+    var v = ruta();
+    if (S.inactiva || !S.datos || editando() || !$('#modal').hidden || (id && v.id && v.id !== id)) return;
+    var y = window.scrollY, yv = vista.scrollTop, ab = $$('.apartado[open]').map(function (d) { return d.dataset.ap; });
+    pintar();
+    $$('.apartado').forEach(function (d) { if (d.dataset.ap && ab.indexOf(d.dataset.ap) >= 0) d.open = true; });
+    vista.scrollTop = yv; window.scrollTo(0, y);
+  }
 
   function avisoConexion() {
     var a = $('#aviso');
@@ -138,17 +214,28 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function editando() { var v = ruta().vista; return v === 'nueva' || v === 'editar' || v === 'servicios' || v === 'admin' || v === 'reparto' || ((v === 'calendario' || v === 'reservas') && S.buscando); } // 2.7.1
 
   /** Recarga datos. Si se está editando una reserva NO se redibuja (para no perder lo escrito). */
-  function recargar(silencioso, forzar) {
+  function recargar(silencioso, forzar, fresco) {
     if (S.inactiva) return Promise.resolve();
     if (!silencioso) cargando(true);
-    return cargarTodo().then(function () { if (forzar || !editando()) pintar(); })
+    var v = ruta(), foto = v.id && S.datos ? JSON.stringify(reserva(v.id)) : null, btn = $('#btnRecargar');
+    if (btn) btn.classList.add('girando');
+    return cargarTodo(fresco).then(function (d) {
+      if (!silencioso) { if (forzar || !editando()) pintar(); return; }
+      if (d.igual) return;
+      // 2.10.1: comprobación de fondo. Solo se redibuja si ha cambiado lo que se está viendo
+      var v2 = ruta(), igualAqui = v2.id && v2.id === v.id && foto === JSON.stringify(reserva(v2.id));
+      if (igualAqui || v2.vista === 'nueva') return;
+      if (!editando()) return repintarSiToca();
+      if (typeof S.hayCambios === 'function' && S.hayCambios()) { if (v2.id) toast('Esta reserva ha cambiado desde otro dispositivo. Vuelve atrás y revísala antes de guardar.', true); }
+      else if (!S.buscando) pintar();
+    })
       .catch(function (e) {
         if (e.codigo === 'CLAVE') return salir('La clave ya no es válida. Vuelve a entrar.');
         var c = lsGet('cache');
-        if (c && (e.red || !S.datos)) { S.datos = c.datos; S.sinConexion = true; avisoConexion(); if (forzar || !editando()) pintar(); }
+        if (c && (e.red || !S.datos)) { var ya = !!S.datos; if (!ya) S.datos = c.datos; S.sinConexion = true; avisoConexion(); if (!ya && (forzar || !editando())) pintar(); }
         else if (!silencioso) toast(e.message, true);
       })
-      .then(function () { cargando(false); });
+      .then(function () { cargando(false); if (btn) btn.classList.remove('girando'); });
   }
 
   // ---------------- Datos derivados ----------------
@@ -283,7 +370,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     });
   }
 
+  function aplicarVersion() { if (S.versionNueva && !S.pend && !editando() && $('#modal').hidden) { S.versionNueva = false; location.reload(); } }
   function pintar() {
+    if (S.versionNueva) setTimeout(aplicarVersion, 300);
     ultimoHash = location.hash;
     if (!S.clave) return pintarLogin();
     if (!S.datos) return;
@@ -1140,11 +1229,25 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         .then(function () { toast('Anotado en la bitácora'); }).catch(function (er) { toast(er.message, true); }).then(despues);
     });
   }
+  /** 2.10.1: las marcas y notas salen en pantalla al momento y se guardan por detrás (los textos son los del puente). */
+  var MARCAS = { nota: 'Nota', fianza_pagada: 'Fianza pagada', fianza_pendiente: 'Fianza pendiente', cobrado: 'Cobrado', cobrado_no: 'Cobro: marcado sin cobrar',
+    fianza_descontada: 'Fianza descontada en la liquidación', fianza_por_devolver: 'Devolver fianza', fianza_devuelta: 'Fianza devuelta', fianza_devolucion_no: 'Fianza: marca deshecha',
+    liquidacion_no: 'Liquidación: marcada sin enviar' };
   function anotar(r, tipoNota, texto, ok) {
     if (S.sinConexion) return toast('Sin conexión.', true);
+    if (MARCAS[tipoNota]) {
+      guardarEnSegundoPlano(r.id, function (x) {
+        var cuando = new Date(), f = aTexto(cuando) + ' ' + pad(cuando.getHours()) + ':' + pad(cuando.getMinutes());
+        function nota(accion, detalle) { x.bitacora = [{ fecha: f, gestor: S.gestor, accion: accion, detalle: detalle }].concat(x.bitacora || []); }
+        nota(MARCAS[tipoNota], texto || x.grupo);
+        if (tipoNota === 'fianza_pagada' && x.estado === 'Provisional') { x.estado = 'Confirmada'; nota('Reserva confirmada', x.grupo); }
+        if (tipoNota === 'liquidacion_no') x.liquidada = false;
+      }, function () { return DB.anotar(r.id, tipoNota, texto); }, 'Anotación');
+      return tipoNota === 'liquidacion_no' ? pintar() : repintarSiToca(r.id);
+    }
     cargando(true);
     usarDB(function () { return DB.anotar(r.id, tipoNota, texto); })
-      .then(function () { if (ok) toast(ok); pintar(); })
+      .then(function () { if (ok) toast(ok); repintarSiToca(r.id); })
       .catch(function (e) { toast(e.message, true); }).then(function () { cargando(false); });
   }
 
@@ -1913,9 +2016,15 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         if (malP) return toast('El precio cerrado debe ser un número (por ejemplo 95 o 95,50).', true);
         g2.precioAdulto = $('#pcA').value; g2.precioNino = $('#pcN').value;
       }
-      cargando(true);
-      usarDB(function () { return DB.guardarServicios(r.id, leer(), g2); }).then(function () { S.hayCambios = null; toast('Servicios guardados'); reemplazar(dest); })
-        .catch(function (e) { toast(e.message, true); }).then(function () { cargando(false); });
+      var sen = String(g2.senal || '').replace('€', '').replace(',', '.').trim();
+      if (sen !== '' && !/^\d+(\.\d{1,2})?$/.test(sen)) return toast('La fianza pagada debe ser un número.', true);
+      var lista = leer();  // 2.10.1: se vuelve al momento y se guarda por detrás
+      guardarEnSegundoPlano(r.id, function (x) {
+        x.servicios = JSON.parse(JSON.stringify(lista));
+        x.grupoDatos = Object.assign({}, x.grupoDatos);
+        Object.keys(g2).forEach(function (k) { x.grupoDatos[k] = ['senal', 'precioAdulto', 'precioNino'].indexOf(k) >= 0 ? String(g2[k] || '').replace('€', '').replace(',', '.').trim() : String(g2[k] || '').trim(); });
+      }, function () { return DB.guardarServicios(r.id, lista, g2); }, 'Servicios de «' + r.grupo + '»');
+      S.hayCambios = null; reemplazar(dest);
     };
   }
 
@@ -3369,7 +3478,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     });
   };
   if ($('#btnBuscar')) $('#btnBuscar').onclick = abrirCerrarBuscador; // 2.7.1
-  $('#btnRecargar').onclick = function () { recargar(); };
+  $('#btnRecargar').onclick = function () { (S.cola || Promise.resolve()).then(function () { recargar(false, false, true); }); };  // 2.10.1: lee la hoja de nuevo
   window.addEventListener('hashchange', function () {
     if (!S.inactiva && typeof S.hayCambios === 'function' && S.hayCambios() && location.hash !== ultimoHash) {
       var volverA = ultimoHash || '#/';
@@ -3456,8 +3565,16 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   S.clave = lsGet('clave'); S.gestor = lsGet('gestor');
   // Al abrir: primero se comprueban los datos (con el reloj) y luego se muestra la pantalla, una sola vez.
   // Si no hay conexión, se muestran los últimos datos guardados con el aviso de «sin conexión».
-  if (S.clave) recargar(false, true);
+  // 2.10.1: si este móvil ya tiene datos, se enseñan al momento y se comprueban por detrás.
+  var guardado = S.clave ? lsGet('cache') : null;
+  if (guardado && guardado.datos && guardado.datos.reservas) { S.datos = guardado.datos; S.ultimaCarga = guardado.cuando; pintar(); recargar(true); }
+  else if (S.clave) recargar(false, true);
   else pintarLogin();
 
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    var conSw = !!navigator.serviceWorker.controller;
+    // 2.10.1: la app se abre desde el móvil; si hay versión nueva, se instala entera y se recarga una vez
+    navigator.serviceWorker.addEventListener('controllerchange', function () { if (!conSw) { conSw = true; return; } S.versionNueva = true; aplicarVersion(); });
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
 })();
