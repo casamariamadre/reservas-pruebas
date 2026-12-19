@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.12.0'; // 2.12.0
+  var VERSION = '2.12.1'; // 2.12.1
   var VERSION_FECHA = '18/12/2026'; // 2.10.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -1084,7 +1084,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   /** 2.12.0: «Siguiente: …» de la línea «Falta» de la ficha. El que ya se puede hacer; si no, el primero pendiente, con su fecha o si se espera al grupo. */
   function textoSiguiente(pasos) {
     var pend = pasos.filter(function (p) { return p.e !== 'ok'; });
-    var p = pend.filter(function (x) { return x.sig && !x.espera; })[0] || pend.filter(function (x) { return x.t !== 'Reserva'; })[0] || pend[0];
+    var p = pend.filter(function (x) { return x.sig && !x.espera; })[0] || pend.filter(function (x) { return x.t !== 'Reserva'; })[0];
+    // 2.12.1: provisional sin condiciones ni fianza pendientes (Día / sala): lo siguiente es confirmarla
+    if (pend[0] && pend[0].t === 'Reserva' && (!p || (!p.sig && p.t !== 'Condiciones' && p.t !== 'Fianza'))) p = pend[0];
     if (!p) return '';
     return (p.t === 'Reserva' ? 'Confirmar la reserva' : p.t) +
       (p.espera ? ' (esperando al grupo)' : !p.sig && p.desde && p.desde > hoyTxt() ? ' (desde el ' + legible(p.desde) + ')' : '');
