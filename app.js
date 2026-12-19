@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.14.0'; // 2.14.0
+  var VERSION = '2.14.1'; // 2.14.1
   var VERSION_FECHA = '19/12/2026'; // 2.14.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -698,6 +698,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 
   // ---------------- 2.14.0 (D61) · «Con algo pendiente»: retrasos y datos importantes que faltan ----------------
   var DIAS_RETRASO = 7;
+  var MESES_CERCA = 3;                    // 2.14.1: personas, servicios y condiciones sin enviar solo cuentan a estos meses o menos de la entrada
+  var TERMINADAS_DESDE = '2026-11-29';    // 2.14.1: puesta en uso real; las que acabaron antes no salen
   /** Motivos por los que una reserva necesita atención. Vacío = al día (o bloqueo, o cancelada). */
   function motivosPendientes(r) {
     if (r.estado === 'Cancelada' || tipo(r) === 'Bloqueo') return [];
@@ -709,6 +711,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 
     // Terminada: solo cuenta lo que falta para cerrarla
     if (r.salida < hoy) {
+      if (r.salida < TERMINADAS_DESDE) return M;
       var liq = marcaDoc(r, 'Liquidación enviada', 'Liquidación: marcada');
       if (!liq.enviado) M.push('Falta la liquidación (terminó ' + hace(diasDesde(r.salida, hoy)) + ')');
       if (P.Cobrado.e === 'aviso') M.push('Comprobante del pago por revisar');
@@ -721,14 +724,16 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
 
     // Datos
+    var lim = aFecha(hoy); lim.setMonth(lim.getMonth() + MESES_CERCA);
+    var cerca = r.entrada <= aTexto(lim);
     var comidas = tipo(r) === 'Alojamiento' || r.comidas === 'Sí';
-    if (!(Number(r.personas) > 0) && /^0\b/.test(textoPersonas(r))) M.push('Falta el número de personas');
-    if (comidas && !(r.servicios || []).some(function (x) { return SALAS.indexOf(x.servicio) < 0; })) M.push('Faltan los servicios');
+    if (cerca && !(Number(r.personas) > 0) && /^0\b/.test(textoPersonas(r))) M.push('Falta el número de personas');
+    if (cerca && comidas && !(r.servicios || []).some(function (x) { return SALAS.indexOf(x.servicio) < 0; })) M.push('Faltan los servicios');
     if (!String(r.responsable || '').trim()) M.push('Falta el responsable');
     if (!String(r.telefono || '').trim()) M.push('Falta el teléfono');
 
     // Condiciones: se cuenta desde que se creó el enlace (reenviar no pone el plazo a cero)
-    if (P.Condiciones && P.Condiciones.e !== 'ok') {
+    if (P.Condiciones && P.Condiciones.e !== 'ok' && (P.Condiciones.espera || cerca)) {
       var env = P.Condiciones.espera, cEnv = ultimaNota(r, ['Contrato enviado', 'Contrato: enlace creado']);
       var desde = env ? (esMarca(fi.creadoEl) ? fi.creadoEl : cEnv && cEnv.fecha) : r.creadoEl;
       var dC = diasDesde(desde, hoy);
