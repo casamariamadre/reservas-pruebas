@@ -50,7 +50,7 @@
     if (!liq) {
       tot = '<div class="hd-tot-prin"><b>' + (ace ? 'Total aceptado' : 'Total previsto') + ast + '</b><b>' + euros(d.total) + '</b></div>' +
         (fz.paga ? '<div class="hd-tot-fz"><span>Fianza</span><b>' + euros(fz.importe) + '</b></div><small class="hd-tot-nota">Se paga al aceptar y confirma la reserva. Se descuenta en la liquidación o se devuelve después.</small>'
-          : fz.paga == null ? '<small class="hd-tot-nota">Fianza: no consta.</small>' : '<small class="hd-tot-nota">Sin fianza: la reserva queda confirmada al aceptar.</small>');
+          : fz.paga == null ? '<small class="hd-tot-nota">Fianza: no consta.</small>' : '<small class="hd-tot-nota">' + esc(fz.nota || 'Sin fianza: la reserva queda confirmada al aceptar.') + '</small>');
     } else {
       tot = '<div><span>Total servicios' + ast + '</span><b>' + euros(d.total) + '</b></div>' +
         (fz.pagada && fz.descontar ? '<div><span>Fianza ya pagada</span><span>− ' + euros(fz.importe) + '</span></div>' : '') +

@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.11.0'; // 2.11.0
+  var VERSION = '2.12.0'; // 2.12.0
   var VERSION_FECHA = '18/12/2026'; // 2.10.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -720,7 +720,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           : '—';
 
         var pend = pasosReserva(r).filter(function (p) { return p.e !== 'ok'; });
-        var faltaTxt = pend.length ? pend.map(function (p) { return esc(p.t); }).join(' · ') : 'Completa';
+        var faltaTxt = pend.length ? pend.map(function (p) { return p.t === 'Reserva' ? 'Confirmar la reserva' : esc(p.t); }).join(' · ') : 'Completa';
 
         return '<div class="rp-ficha ' + (prov ? 'rp-prov' : 'rp-conf') + '">' +
           '<div class="rp-ficha-cab"><div class="rp-ficha-tit">' + esc(rangoDias(r)) + ' · ' + esc((r.grupo || '').toUpperCase()) + '</div>' +
@@ -957,12 +957,13 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function pasosReserva(r, desde) {
     var P = [], hoy = hoyTxt(), aloj = tipo(r) === 'Alojamiento', idq = encodeURIComponent(r.id);
     function suf(ap) { return desde === 'ficha' ? 'desde=ficha' : ('desde=gestionar&ap=' + ap); }
-    // 1. Reserva
+    // 1. Reserva (2.12.0: mientras siga provisional está pendiente; la confirma un gestor, también cuando no hay fianza)
+    var listaConf = r.pagaFianza === 'No' ? esAceptada(r) : senalPagada(r).pagada;
     var conf = ultimaNota(r, ['Reserva confirmada']), crea = ultimaNota(r, ['Crear']);
     P.push(r.estado === 'Confirmada'
       ? { t: 'Reserva', ap: 'datos', e: 'ok', txt: 'Hecha · confirmada', cq: cuandoQuien(conf) }
-      : { t: 'Reserva', ap: 'datos', e: 'ok', txt: 'Hecha · provisional', cq: cuandoQuien(crea) || (r.creadoPor ? fechaCorta(r.creadoEl) + ' · ' + r.creadoPor : ''),
-          acc: { txt: 'Confirmar', fn: function () { ir('editar/' + idq + '?confirmar=1&' + suf('datos')); } } });
+      : { t: 'Reserva', ap: 'datos', e: listaConf ? 'aviso' : 'pend', txt: listaConf ? 'Provisional · falta confirmarla' : 'Provisional', cq: cuandoQuien(crea) || (r.creadoPor ? fechaCorta(r.creadoEl) + ' · ' + r.creadoPor : ''),
+          acc: { txt: 'Confirmar la reserva', fn: function () { confirmarReserva(r); } }, sig: listaConf ? 'Confirmar la reserva' : '' });
     // 2. Presupuesto y condiciones (2.2.0: solo la firma, sin la señal)
     var fi = r.firma, papel = marcaDoc(r, 'Contrato firmado en papel', 'Contrato: marcado sin firmar');
     var cEnv = ultimaNota(r, ['Contrato enviado', 'Contrato: enlace creado']);
@@ -1008,10 +1009,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var f = r.formulario, fuera = hoy > r.entrada;
     var env = ultimaNota(r, ['Formulario: enlace enviado', 'Formulario: enlace compartido', 'Formulario: enlace copiado', 'Formulario: enlace creado']);
     var rec = ultimaNota(r, ['Formulario recibido']), apl = ultimaNota(r, ['Formulario aplicado']);
-    var tocaForm = (diaNuevo(r) ? r.estado === 'Confirmada' : (sinFz ? firmado : fz.pagada)) && hoy >= fechaAvisoForm(r.entrada);  // 2.6.10: a «formulario.dias_antes» días
+    var tocaForm = r.estado === 'Confirmada' && (diaNuevo(r) || (sinFz ? firmado : fz.pagada)) && hoy >= fechaAvisoForm(r.entrada);  // 2.6.10: a «formulario.dias_antes» días
     if (sinFormulario(r)) { /* 2.7.0: Día / sala sin comidas, sin formulario */ }
     else if (!f) P.push(fuera ? { t: 'Formulario', ap: 'formulario', e: 'pend', txt: 'No se envió', cq: '' }
-      : { t: 'Formulario', ap: 'formulario', e: 'pend', txt: 'Sin enviar', cq: '', acc: { txt: 'Enviar', fn: function () { enviarEnlaceForm(r); } }, sig: tocaForm ? 'Enviar el formulario al grupo' : '' });
+      : { t: 'Formulario', ap: 'formulario', e: 'pend', txt: 'Sin enviar', cq: '', desde: fechaAvisoForm(r.entrada), acc: { txt: 'Enviar', fn: function () { enviarEnlaceForm(r); } }, sig: tocaForm ? 'Enviar el formulario al grupo' : '' });
     else if (f.estado === 'Recibido') P.push({ t: 'Formulario', ap: 'formulario', e: 'aviso', txt: 'Recibido · falta revisar y aplicar', cq: cuandoQuien(rec) || fechaCorta(f.enviadoEl) + ' · Grupo',
       acc: { txt: 'Revisar', fn: function () { ir('formulario/' + idq + '?' + suf('formulario')); } }, sig: 'Revisar y aplicar el formulario' });
     else if (f.estado === 'Aplicado') P.push({ t: 'Formulario', ap: 'formulario', e: 'ok', txt: 'Recibido y aplicado', cq: cuandoQuien(apl) });
@@ -1044,7 +1045,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
     // 7. Estancia
     var dias = Math.round((aFecha(r.entrada) - aFecha(hoy)) / 864e5);
-    P.push(hoy < r.entrada ? { t: 'Estancia', ap: 'estancia', e: 'pend', txt: 'Empieza ' + (dias === 1 ? 'mañana' : 'en ' + dias + ' días'), cq: '' }
+    P.push(hoy < r.entrada ? { t: 'Estancia', ap: 'estancia', e: 'pend', desde: r.entrada, txt: 'Empieza ' + (dias === 1 ? 'mañana' : 'en ' + dias + ' días'), cq: '' }
       : hoy <= r.salida ? { t: 'Estancia', ap: 'estancia', e: 'ahora', txt: 'En curso hasta el ' + legible(r.salida).slice(0, 5), cq: '' }
       : { t: 'Estancia', ap: 'estancia', e: 'ok', txt: 'Terminada el ' + legible(r.salida).slice(0, 5), cq: '' });
     // 8. Liquidación
@@ -1078,6 +1079,25 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         marcas: empezo ? [{ txt: 'Todo revisado: descontarla', tipo: 'fianza_descontada' }, { txt: 'Falta revisar: devolverla después', tipo: 'fianza_por_devolver' }] : [] });
     }
     return P;
+  }
+
+  /** 2.12.0: «Siguiente: …» de la línea «Falta» de la ficha. El que ya se puede hacer; si no, el primero pendiente, con su fecha o si se espera al grupo. */
+  function textoSiguiente(pasos) {
+    var pend = pasos.filter(function (p) { return p.e !== 'ok'; });
+    var p = pend.filter(function (x) { return x.sig && !x.espera; })[0] || pend.filter(function (x) { return x.t !== 'Reserva'; })[0] || pend[0];
+    if (!p) return '';
+    return (p.t === 'Reserva' ? 'Confirmar la reserva' : p.t) +
+      (p.espera ? ' (esperando al grupo)' : !p.sig && p.desde && p.desde > hoyTxt() ? ' (desde el ' + legible(p.desde) + ')' : '');
+  }
+  /** 2.12.0 (D59): confirmar la reserva a mano, sin abrir la edición. Queda anotado quién y cuándo. */
+  function confirmarReserva(r) {
+    if (S.sinConexion) return toast('Sin conexión.', true);
+    var falta = r.pagaFianza !== 'No' && !senalPagada(r).pagada ? 'La fianza no está marcada como pagada. '
+      : r.pagaFianza === 'No' && !diaNuevo(r) && !esAceptada(r) ? 'El grupo aún no ha firmado las condiciones. ' : '';
+    confirmar(falta + '¿Confirmar la reserva de <b>' + esc(r.grupo) + '</b>?', 'Confirmar la reserva').then(function (ok) {
+      var x = reserva(r.id);
+      if (ok && x && x.estado === 'Provisional') anotar(x, 'reserva_confirmada', '');
+    });
   }
 
   function enviarEnlaceForm(r) {
@@ -1232,7 +1252,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     });
   }
   /** 2.10.1: las marcas y notas salen en pantalla al momento y se guardan por detrás (los textos son los del puente). */
-  var MARCAS = { nota: 'Nota', fianza_pagada: 'Fianza pagada', fianza_pendiente: 'Fianza pendiente', cobrado: 'Cobrado', cobrado_no: 'Cobro: marcado sin cobrar',
+  var MARCAS = { nota: 'Nota', reserva_confirmada: 'Reserva confirmada', fianza_pagada: 'Fianza pagada', fianza_pendiente: 'Fianza pendiente', cobrado: 'Cobrado', cobrado_no: 'Cobro: marcado sin cobrar',
     fianza_descontada: 'Fianza descontada en la liquidación', fianza_por_devolver: 'Devolver fianza', fianza_devuelta: 'Fianza devuelta', fianza_devolucion_no: 'Fianza: marca deshecha',
     liquidacion_no: 'Liquidación: marcada sin enviar' };
   function anotar(r, tipoNota, texto, ok) {
@@ -1242,6 +1262,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         var cuando = new Date(), f = aTexto(cuando) + ' ' + pad(cuando.getHours()) + ':' + pad(cuando.getMinutes());
         function nota(accion, detalle) { x.bitacora = [{ fecha: f, gestor: S.gestor, accion: accion, detalle: detalle }].concat(x.bitacora || []); }
         nota(MARCAS[tipoNota], texto || x.grupo);
+        if (tipoNota === 'reserva_confirmada') x.estado = 'Confirmada';
         if (tipoNota === 'fianza_pagada' && x.estado === 'Provisional') { x.estado = 'Confirmada'; nota('Reserva confirmada', x.grupo); }
         if (tipoNota === 'liquidacion_no') x.liquidada = false;
       }, function () { return DB.anotar(r.id, tipoNota, texto); }, 'Anotación');
@@ -1352,7 +1373,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       : 'Pendiente';
 
     var nPend = pasos.filter(function (p) { return p.e !== 'ok'; }).length;
-    var faltaHtml = nPend ? '<span class="ficha-ambar">' + nPend + (nPend === 1 ? ' paso' : ' pasos') + '</span>'
+    var faltaHtml = nPend ? '<span class="ficha-ambar">' + nPend + (nPend === 1 ? ' paso' : ' pasos') + '</span> · Siguiente: ' + esc(textoSiguiente(pasos))
       : '<span class="ficha-ok">Completa</span>';
 
     vista.innerHTML =
@@ -1471,7 +1492,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var condResumen = iCond >= 0 ? pasos[iCond].txt + (iSen >= 0 ? ' · Fianza ' + pasos[iSen].txt.toLowerCase() : (r.pagaFianza === 'No' ? ' · Sin fianza' : '')) : '';
     var condCuerpo = iCond >= 0 ? (
       '<p class="sub" style="margin:0"><b>Firma:</b> ' + esc(pasos[iCond].txt) + (pasos[iCond].cq ? ' · <small>' + esc(pasos[iCond].cq) + '</small>' : '') + '</p>' +
-      '<p class="sub" style="margin:6px 0 0;font-size:13px">El grupo recibe un enlace para ver el presupuesto, aceptar las condiciones y firmar. ' + (r.pagaFianza === 'No' ? 'Este grupo no paga fianza: la reserva se confirma al aceptar las condiciones.' : 'El pago de la fianza confirma la reserva.') + '</p>' +
+      '<p class="sub" style="margin:6px 0 0;font-size:13px">El grupo recibe un enlace para ver el presupuesto, aceptar las condiciones y firmar. ' + (r.pagaFianza === 'No' ? 'Este grupo no paga fianza: cuando firme, confirma tú la reserva.' : 'El pago de la fianza confirma la reserva.') + '</p>' +
       botonesPaso(pasos[iCond], iCond) +
       lineaAp(iSen, 'Fianza')
     ) : '';
@@ -2154,7 +2175,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       entrada: r.entrada, salida: r.salida, horaEntrada: sinH ? '' : r.horaEntrada, horaSalida: sinH ? '' : r.horaSalida, horaConfirmada: r.horaConfirmada, pax: px,
       servicios: (r.servicios || []).map(function (x) { return [x.fecha, x.servicio, x.adultos || 0, x.ninos || 0, x.bebes || 0]; }),
       lineas: c.lineas, total: c.total, notaAst: c.notaAst,
-      fianza: { paga: r.pagaFianza !== 'No', importe: importeFianza(r, c), pagada: liq && r.pagaFianza !== 'No' && senalPagada(r).pagada, descontar: liq && !!descontarFz },
+      fianza: { paga: r.pagaFianza !== 'No', nota: liq ? '' : 'Sin fianza: quedará reservada al recibir las condiciones firmadas.', importe: importeFianza(r, c), pagada: liq && r.pagaFianza !== 'No' && senalPagada(r).pagada, descontar: liq && !!descontarFz },
       cond: { gratis: +cfg('edad.gratis_hasta') || 4, adulto: +cfg('edad.adulto_desde') || 9, soloUso: cfgNum('precio.solo_uso'), cerrado: c.cerrado, texto: cfg('texto.condiciones') },
       piePago: liq ? cfg('texto.pie_pago') : '', diasPago: cfg('pago.dias_despues') || '5', horarios: { desayuno: horaComida('Desayuno'), comida: horaComida('Comida'), cena: horaComida('Cena') },
       casa: { nombre: cfg('casa.nombre'), direccion: cfg('casa.direccion'), cp_ciudad: cfg('casa.cp_ciudad'), cif: cfg('casa.cif'), telefono: cfg('casa.telefono'), email: cfg('casa.email'), iban: cfg('casa.iban') } };
