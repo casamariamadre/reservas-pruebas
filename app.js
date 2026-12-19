@@ -3,10 +3,10 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.13.0'; // 2.13.0
-  var VERSION_FECHA = '18/12/2026'; // 2.10.0
+  var VERSION = '2.14.0'; // 2.14.0
+  var VERSION_FECHA = '19/12/2026'; // 2.14.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
-            relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
+            relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
   var $$ = function (s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); };
   var vista = $('#vista');
@@ -674,11 +674,12 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     $('#lFiltro').onclick = function (e) { var b = e.target.closest('button'); if (b) { S.filtro = b.dataset.f; pintarReservas(); } };
     if ($('#lCanc')) $('#lCanc').onchange = function () { S.verCanceladas = this.checked; pintarReservas(); };
     if ($('#rModo')) $('#rModo').onclick = function (e) { var b = e.target.closest('button'); if (b) { S.relModo = b.dataset.m; pintarReservas(); } };
+    if ($('#rPend')) $('#rPend').onclick = function (e) { var b = e.target.closest('button'); if (b) { S.relPend = b.dataset.p === '1'; pintarReservas(); } };  // 2.14.0
     if ($('#rDesde')) $('#rDesde').onchange = function () { S.relDesde = this.value; pintarReservas(); };
     if ($('#rHasta')) $('#rHasta').onchange = function () { S.relHasta = this.value; pintarReservas(); };
     if ($('#fTodos')) $('#fTodos').onchange = function () { S.findesTodos = this.checked; pintarReservas(); };
-    if ($('#rPdf')) $('#rPdf').onclick = function () { imprimirDoc('imprimiendo', 'Reservas · Casa María Madre'); };
-    if ($('#rCopiar')) $('#rCopiar').onclick = pedirCopia;
+    if ($('#rPdf')) $('#rPdf').onclick = function () { imprimirDoc('imprimiendo', (S.relPend ? tituloRelacion() : 'Reservas') + ' · Casa María Madre'); };
+    if ($('#rCopiar')) $('#rCopiar').onclick = function () { if (S.relPend) avisarCopia(copiarReservas()); else pedirCopia(); };  // 2.14.0: con «Con algo pendiente» se copia justo lo que se ve
     $$('.findes [data-f]').forEach(function (b) { b.onclick = function () { ir('nueva?fecha=' + b.dataset.f + '&salida=' + b.dataset.s); }; });
     $$('.rel-item[data-id]').forEach(function (b) { b.onclick = function () { ir('reserva/' + encodeURIComponent(b.dataset.id)); }; });
     enlazarTarjetas();
@@ -695,14 +696,86 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       (lista.length ? lista.map(tarjetaReserva).join('') : '<div class="vacio">No hay reservas ' + (S.filtro === 'proximas' ? 'próximas' : 'pasadas') + '.</div>');
   }
 
+  // ---------------- 2.14.0 (D61) · «Con algo pendiente»: retrasos y datos importantes que faltan ----------------
+  var DIAS_RETRASO = 7;
+  /** Motivos por los que una reserva necesita atención. Vacío = al día (o bloqueo, o cancelada). */
+  function motivosPendientes(r) {
+    if (r.estado === 'Cancelada' || tipo(r) === 'Bloqueo') return [];
+    var M = [], hoy = hoyTxt(), P = {};
+    pasosReserva(r).forEach(function (p) { P[p.t] = p; });
+    function hace(n) { return 'hace ' + n + (n === 1 ? ' día' : ' días'); }
+    function esMarca(m) { return /^\d{4}-\d{2}-\d{2}/.test(String(m || '')); }
+    var fi = r.firma, f = r.formulario;
+
+    // Terminada: solo cuenta lo que falta para cerrarla
+    if (r.salida < hoy) {
+      var liq = marcaDoc(r, 'Liquidación enviada', 'Liquidación: marcada');
+      if (!liq.enviado) M.push('Falta la liquidación (terminó ' + hace(diasDesde(r.salida, hoy)) + ')');
+      if (P.Cobrado.e === 'aviso') M.push('Comprobante del pago por revisar');
+      else if (P.Cobrado.e !== 'ok' && liq.enviado) {
+        var dL = diasDesde(liq.b.fecha, hoy), plazo = parseInt(cfg('pago.dias_despues'), 10);
+        if (dL > (plazo > 0 ? plazo : 5)) M.push('Liquidación enviada ' + hace(dL) + ', sin cobrar');
+      }
+      if (P['Fianza al liquidar'] && P['Fianza al liquidar'].e === 'aviso') M.push('Fianza por devolver');
+      return M;
+    }
+
+    // Datos
+    var comidas = tipo(r) === 'Alojamiento' || r.comidas === 'Sí';
+    if (!(Number(r.personas) > 0) && /^0\b/.test(textoPersonas(r))) M.push('Falta el número de personas');
+    if (comidas && !(r.servicios || []).some(function (x) { return SALAS.indexOf(x.servicio) < 0; })) M.push('Faltan los servicios');
+    if (!String(r.responsable || '').trim()) M.push('Falta el responsable');
+    if (!String(r.telefono || '').trim()) M.push('Falta el teléfono');
+
+    // Condiciones: se cuenta desde que se creó el enlace (reenviar no pone el plazo a cero)
+    if (P.Condiciones && P.Condiciones.e !== 'ok') {
+      var env = P.Condiciones.espera, cEnv = ultimaNota(r, ['Contrato enviado', 'Contrato: enlace creado']);
+      var desde = env ? (esMarca(fi.creadoEl) ? fi.creadoEl : cEnv && cEnv.fecha) : r.creadoEl;
+      var dC = diasDesde(desde, hoy);
+      if (!esMarca(desde)) M.push(env ? 'Condiciones sin firmar' : 'Condiciones sin enviar');
+      else if (dC >= DIAS_RETRASO) M.push(env ? 'Condiciones enviadas ' + hace(dC) + ', sin firmar' : 'Condiciones sin enviar (reserva creada ' + hace(dC) + ')');
+    }
+    // Fianza
+    if (P.Fianza && P.Fianza.e === 'aviso') M.push(fi && fi.comprobante ? 'Comprobante de la fianza por revisar' : 'Fianza sin pagar, 7 días o más desde la firma');
+    // Confirmación
+    if (r.estado === 'Provisional') {
+      if (P.Reserva.e === 'aviso') M.push('Falta confirmar la reserva');
+      else if (hoy >= fechaAviso(r.entrada)) M.push(hoy >= r.entrada ? 'Ya ha empezado y sigue provisional' : 'Sigue provisional a un mes de la entrada');
+    }
+    // Formulario
+    if (f && f.estado === 'Recibido') M.push('Formulario recibido, sin revisar');
+    else if (P.Formulario && P.Formulario.e !== 'ok' && hoy <= r.entrada) {
+      var conForm = comidas || (r.comidas !== 'No' && (r.servicios || []).length);
+      if (!f) { if (conForm && r.estado === 'Confirmada' && hoy >= fechaAvisoForm(r.entrada)) M.push('Formulario sin enviar'); }
+      else {
+        var fEnv = ultimaNota(r, ['Formulario: enlace creado']) || ultimaNota(r, ['Formulario: enlace']);
+        var dF = fEnv ? diasDesde(fEnv.fecha, hoy) : 0;
+        if (!fEnv) M.push('Formulario sin respuesta');
+        else if (dF >= DIAS_RETRASO) M.push('Formulario enviado ' + hace(dF) + ', sin respuesta');
+      }
+    }
+    // Habitaciones
+    var H = P.Habitaciones;
+    if (H && H.e === 'aviso') M.push(H.txt.indexOf('el grupo cambió') >= 0 ? 'El grupo cambió su formulario: revisar habitaciones' : H.txt.replace(' · revisar', ''));
+    else if (H && H.e !== 'ok' && ((f && f.estado === 'Aplicado') || hoy >= sumaDias(r.entrada, -7))) M.push('Sin reparto de habitaciones');
+    return M;
+  }
+  function tituloRelacion() { return S.relPend ? 'Reservas con algo pendiente' : 'Lista de reservas'; }
+
   /** Relación cronológica con el formato habitual de la casa, mejorado. */
   function datosRelacion(d1, d2) {
     var rango = S.relModo === 'rango';
     // «Próximas y en curso»: las que aún no han terminado (salida hoy o después). «Entre fechas» permite ver las pasadas.
     var desde = rango ? (S.relDesde || '') : hoyTxt(), hasta = rango && S.relHasta ? S.relHasta : '9999-12-31';
     if (d1 != null) { desde = d1; hasta = d2; }
-    var lista = ordenar(reservas().filter(function (r) { return r.salida >= desde && r.entrada <= hasta; }));
-    var grupos = [], actual = null;
+    var hoy = hoyTxt(), pend = S.relPend && d1 == null, cierre = [];
+    var lista = ordenar(reservas().filter(function (r) { return (r.salida >= desde || (pend && !rango)) && r.entrada <= hasta; }));
+    if (pend) {  // 2.14.0 (D61): solo las que llevan retraso o no tienen algún dato importante; las terminadas sin cerrar, aparte y primero
+      lista = lista.filter(function (r) { return motivosPendientes(r).length; });
+      cierre = lista.filter(function (r) { return r.salida < hoy; });
+      lista = lista.filter(function (r) { return r.salida >= hoy; });
+    }
+    var grupos = cierre.length ? [{ k: 'cierre', mes: 'Terminadas sin cerrar', anio: '', cierre: true, items: cierre }] : [], actual = null;
     lista.forEach(function (r) {
       var k = r.entrada.slice(0, 7);
       if (!actual || actual.k !== k) { actual = { k: k, mes: MESES_L[+k.slice(5, 7) - 1], anio: k.slice(0, 4), items: [] }; grupos.push(actual); }
@@ -722,11 +795,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
                  (r.estado === 'Provisional' && tipo(r) !== 'Bloqueo') ? ' <span class="r-prov">PROVISIONAL</span>' : '';
     var tipoTxt = tipo(r) === 'Día / sala' ? ' <span class="r-tipo">(sin alojamiento)</span>' : '';
     return { dias: rangoDias(r), titulo: esc(r.grupo), negrita: tipo(r) === 'Bloqueo', estado: estado, tipo: tipoTxt,
-             detalle: partes.join(' · '), obs: r.observaciones ? esc(r.observaciones) : '', cancelada: r.estado === 'Cancelada', id: r.id };
+             detalle: partes.join(' · '), motivos: S.relPend ? motivosPendientes(r).map(esc).join(' · ') : '', obs: r.observaciones ? esc(r.observaciones) : '', cancelada: r.estado === 'Cancelada', id: r.id };
   }
   function htmlRelacionPdf(grupos) {
     var activos = (grupos || []).map(function (g) {
-      return { k: g.k, mes: g.mes, anio: g.anio, items: g.items.filter(function (r) { return r.estado !== 'Cancelada'; }) };
+      return { k: g.k, mes: g.mes, anio: g.anio, cierre: g.cierre, items: g.items.filter(function (r) { return r.estado !== 'Cancelada'; }) };
     }).filter(function (g) { return g.items.length > 0; });
     var cuerpo = activos.map(function (g) {
       var numMes = +g.k.slice(5, 7);
@@ -760,6 +833,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           : '—';
 
         var pend = pasosReserva(r).filter(function (p) { return p.e !== 'ok'; });
+        var motTxt = S.relPend ? motivosPendientes(r).map(esc).join(' · ') : '';  // 2.14.0
         var faltaTxt = pend.length ? pend.map(function (p) { return p.t === 'Reserva' ? 'Confirmar la reserva' : esc(p.t); }).join(' · ') : 'Completa';
 
         return '<div class="rp-ficha ' + (prov ? 'rp-prov' : 'rp-conf') + '">' +
@@ -778,15 +852,16 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           '</div>' +
           '<div class="rp-linea"><b>Comidas:</b> ' + comidasTxt + '</div>' +
           (String(r.observaciones || '').trim() ? '<div class="rp-linea"><b>Notas:</b> ' + esc(String(r.observaciones).trim()) + '</div>' : '') +
-          '<div class="rp-linea rp-falta"><b>Falta:</b> ' + faltaTxt + '</div>' +
+          (motTxt ? '<div class="rp-linea rp-falta rp-mot"><b>Pendiente:</b> ' + motTxt + '</div>'
+            : '<div class="rp-linea rp-falta"><b>Falta:</b> ' + faltaTxt + '</div>') +
           '</div>';
       }).join('');
-      return '<div class="rp-bloque-mes"><h3 class="rp-mes">' + numMes + '. ' + esc(g.mes) + ' <small>' + esc(g.anio) + '</small></h3>' + fichas + '</div>';
+      return '<div class="rp-bloque-mes"><h3 class="rp-mes">' + (g.cierre ? '' : numMes + '. ') + esc(g.mes) + ' <small>' + esc(g.anio) + '</small></h3>' + fichas + '</div>';
     }).join('');
     return '<div id="relacionPdf" class="rel-pdf">' +
-      '<div class="rp-cab"><div class="rp-tit">Reservas · Casa María Madre</div>' +
+      '<div class="rp-cab"><div class="rp-tit">' + (S.relPend ? tituloRelacion() : 'Reservas') + ' · Casa María Madre</div>' +
       '<div class="rp-meta"><div>' + esc(textoRango()) + '</div><div>impresa ' + legible(hoyTxt()) + '</div></div></div>' +
-      (cuerpo || '<p class="rp-vacio">No hay reservas en este periodo.</p>') +
+      (cuerpo || '<p class="rp-vacio">' + (S.relPend ? 'Todo al día: ninguna reserva con algo pendiente.' : 'No hay reservas en este periodo.') + '</p>') +
       '<div class="rp-pie">Una ficha rápida por reserva · color a la izquierda: verde confirmada, ocre provisional, gris bloqueo.</div>' +
       '</div>';
   }
@@ -798,18 +873,24 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         return '<button class="rel-item' + (l.cancelada ? ' rel-cancelada' : '') + '" data-id="' + esc(l.id) + '">' +
           '<span class="rel-dias">' + l.dias + ':</span> <span class="rel-tit' + (l.negrita ? ' negrita' : '') + '">' + l.titulo + '</span>' + l.tipo + l.estado +
           (l.detalle ? '<br><span class="rel-det">' + l.detalle + '</span>' : '') +
+          (l.motivos ? '<br><span class="rel-mot">⚠ ' + l.motivos + '</span>' : '') +
           (l.obs ? '<br><span class="rel-obs">' + l.obs + '</span>' : '') + '</button>';
       }).join('');
     }).join('');
     var rango = S.relModo === 'rango';
+    var antes = S.relPend; S.relPend = true;  // 2.14.0: cuántas hay, aunque se estén viendo todas
+    var nPend = datosRelacion().reduce(function (n, g) { return n + g.items.length; }, 0);
+    S.relPend = antes;
     return '<div class="tarjeta rel-filtro"><div class="segmento" id="rModo">' +
       '<button data-m="todas" class="' + (!rango ? 'activo' : '') + '">Próximas y en curso</button>' +
       '<button data-m="rango" class="' + (rango ? 'activo' : '') + '">Entre fechas</button></div>' +
       (rango ? '<div class="dos" style="margin-top:10px"><label class="campo"><span>Desde</span><input class="entrada" id="rDesde" type="date" value="' + esc(S.relDesde) + '"></label>' +
         '<label class="campo"><span>Hasta</span><input class="entrada" id="rHasta" type="date" value="' + esc(S.relHasta) + '"></label></div>' : '') +
+      '<div class="segmento rel-pend" id="rPend"><button data-p="0" class="' + (S.relPend ? '' : 'activo') + '">Todas</button>' +
+      '<button data-p="1" class="' + (S.relPend ? 'activo' : '') + '">Con algo pendiente (' + nPend + ')</button></div>' +
       '<div class="fila-btns" style="margin-top:6px"><button class="btn sec" id="rPdf">PDF / Imprimir</button><button class="btn sec" id="rCopiar">Copiar reservas</button></div></div>' +
-      '<div class="tarjeta" id="relacion"><div class="rel-cab">Lista de reservas · ' + esc(C.NOMBRE_CASA || '') + '<small>' + esc(textoRango()) + '</small></div>' +
-      (cuerpo || '<div class="vacio">No hay reservas.</div>') + '</div>' +
+      '<div class="tarjeta" id="relacion"><div class="rel-cab">' + tituloRelacion() + ' · ' + esc(C.NOMBRE_CASA || '') + '<small>' + esc(textoRango()) + '</small></div>' +
+      (cuerpo || '<div class="vacio">' + (S.relPend ? 'Todo al día: ninguna reserva con algo pendiente.' : 'No hay reservas.') + '</div>') + '</div>' +
       htmlRelacionPdf(grupos);
   }
   function textoRango() {
@@ -834,10 +915,12 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         if (!a || !z) { $('#cError').textContent = 'Indica las dos fechas.'; return; }
         if (z < a) { $('#cError').textContent = '«Hasta» debe ser posterior a «Desde».'; return; }
         var n = copiarReservas(a, z);
-        cerrar();
-        if (n === false) toast('Este navegador no deja copiar. Usa «PDF / Imprimir».', true);
-        else toast(n ? 'Copiadas ' + n + (n === 1 ? ' reserva' : ' reservas') + '. Ya puedes pegarlas.' : 'No hay reservas en ese periodo.', !n);
+        cerrar(); avisarCopia(n);
       });
+  }
+  function avisarCopia(n) {
+    if (n === false) toast('Este navegador no deja copiar. Usa «PDF / Imprimir».', true);
+    else toast(n ? 'Copiadas ' + n + (n === 1 ? ' reserva' : ' reservas') + '. Ya puedes pegarlas.' : S.relPend ? 'No hay nada pendiente que copiar.' : 'No hay reservas en ese periodo.', !n);
   }
   function copiarReservas(desde, hasta) {
     var grupos = datosRelacion(desde, hasta), n = 0;
@@ -845,9 +928,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       m: 'font-family:Calibri,Arial,sans-serif;font-size:12pt;font-weight:bold;color:#89588B;margin:14pt 0 4pt;border-bottom:1px solid #DAD6E4',
       p: 'font-family:Calibri,Arial,sans-serif;font-size:11pt;color:#222;margin:0 0 10pt;line-height:1.35',
       d: 'color:#666;font-size:9.5pt', o: 'color:#666;font-size:9.5pt;font-style:italic' };
-    var periodo = 'Del ' + legible(desde) + ' al ' + legible(hasta);
-    var html = '<div><p style="' + st.t + '">Lista de reservas · ' + esc(C.NOMBRE_CASA || '') + '</p><p style="' + st.p + ';' + st.d + '">' + periodo + '</p>';
-    var txt = 'LISTA DE RESERVAS · ' + (C.NOMBRE_CASA || '') + '\n' + periodo + '\n';
+    var periodo = desde ? 'Del ' + legible(desde) + ' al ' + legible(hasta) : textoRango();
+    var html = '<div><p style="' + st.t + '">' + tituloRelacion() + ' · ' + esc(C.NOMBRE_CASA || '') + '</p><p style="' + st.p + ';' + st.d + '">' + periodo + '</p>';
+    var txt = tituloRelacion().toUpperCase() + ' · ' + (C.NOMBRE_CASA || '') + '\n' + periodo + '\n';
     grupos.forEach(function (g) {
       html += '<p style="' + st.m + '">' + g.mes + ' ' + g.anio + '</p>';
       txt += '\n' + g.mes.toUpperCase() + ' ' + g.anio + '\n';
@@ -858,10 +941,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         html += '<p style="' + st.p + '"><span' + (l.cancelada ? ' style="text-decoration:line-through;color:#999"' : '') + '>&#9632; <b>' + l.dias + ':</b> ' +
           (l.negrita ? '<b>' + l.titulo + '</b>' : l.titulo) + (tipo(r) === 'Día / sala' ? ' (sin alojamiento)' : '') + '</span>' +
           (est ? ' <b style="font-size:8.5pt;color:' + (est === 'CANCELADA' ? '#B42318' : '#B7791F') + '">' + est + '</b>' : '') +
-          (det ? '<br><span style="' + st.d + '">' + det + '</span>' : '') + (l.obs ? '<br><span style="' + st.o + '">' + l.obs + '</span>' : '') + '</p>';
+          (det ? '<br><span style="' + st.d + '">' + det + '</span>' : '') + (l.motivos ? '<br><b style="font-size:10pt;color:#9A5B00">Pendiente: ' + l.motivos + '</b>' : '') + (l.obs ? '<br><span style="' + st.o + '">' + l.obs + '</span>' : '') + '</p>';
         var plano = function (h) { var x = document.createElement('div'); x.innerHTML = h; return x.textContent; };
         txt += '■ ' + l.dias + ': ' + plano(l.titulo) + (tipo(r) === 'Día / sala' ? ' (sin alojamiento)' : '') + (est ? ' · ' + est : '') + '\n' +
-          (det ? '   ' + plano(det) + '\n' : '') + (l.obs ? '   ' + plano(l.obs) + '\n' : '');
+          (det ? '   ' + plano(det) + '\n' : '') + (l.motivos ? '   PENDIENTE: ' + plano(l.motivos) + '\n' : '') + (l.obs ? '   ' + plano(l.obs) + '\n' : '');
       });
     });
     html += '</div>';
