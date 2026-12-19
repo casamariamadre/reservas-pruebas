@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.14.1'; // 2.14.1
+  var VERSION = '2.14.2'; // 2.14.2
   var VERSION_FECHA = '19/12/2026'; // 2.14.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -699,7 +699,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   // ---------------- 2.14.0 (D61) · «Con algo pendiente»: retrasos y datos importantes que faltan ----------------
   var DIAS_RETRASO = 7;
   var MESES_CERCA = 3;                    // 2.14.1: personas, servicios y condiciones sin enviar solo cuentan a estos meses o menos de la entrada
-  var TERMINADAS_DESDE = '2026-11-29';    // 2.14.1: puesta en uso real; las que acabaron antes no salen
+  var TERMINADAS_DESDE = '';              // 2.14.2: vacío = las terminadas no salen. Con una fecha (AAAA-MM-DD), salen las que acabaron desde ese día y siguen sin cerrar
   /** Motivos por los que una reserva necesita atención. Vacío = al día (o bloqueo, o cancelada). */
   function motivosPendientes(r) {
     if (r.estado === 'Cancelada' || tipo(r) === 'Bloqueo') return [];
@@ -711,7 +711,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 
     // Terminada: solo cuenta lo que falta para cerrarla
     if (r.salida < hoy) {
-      if (r.salida < TERMINADAS_DESDE) return M;
+      if (!TERMINADAS_DESDE || r.salida < TERMINADAS_DESDE) return M;
       var liq = marcaDoc(r, 'Liquidación enviada', 'Liquidación: marcada');
       if (!liq.enviado) M.push('Falta la liquidación (terminó ' + hace(diasDesde(r.salida, hoy)) + ')');
       if (P.Cobrado.e === 'aviso') M.push('Comprobante del pago por revisar');
@@ -866,7 +866,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     return '<div id="relacionPdf" class="rel-pdf">' +
       '<div class="rp-cab"><div class="rp-tit">' + (S.relPend ? tituloRelacion() : 'Reservas') + ' · Casa María Madre</div>' +
       '<div class="rp-meta"><div>' + esc(textoRango()) + '</div><div>impresa ' + legible(hoyTxt()) + '</div></div></div>' +
-      (cuerpo || '<p class="rp-vacio">' + (S.relPend ? 'Todo al día: ninguna reserva con algo pendiente.' : 'No hay reservas en este periodo.') + '</p>') +
+      (cuerpo || '<p class="rp-vacio">' + (S.relPend ? 'Ninguna reserva próxima o en curso con algo pendiente.' : 'No hay reservas en este periodo.') + '</p>') +
       '<div class="rp-pie">Una ficha rápida por reserva · color a la izquierda: verde confirmada, ocre provisional, gris bloqueo.</div>' +
       '</div>';
   }
@@ -895,7 +895,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<button data-p="1" class="' + (S.relPend ? 'activo' : '') + '">Con algo pendiente (' + nPend + ')</button></div>' +
       '<div class="fila-btns" style="margin-top:6px"><button class="btn sec" id="rPdf">PDF / Imprimir</button><button class="btn sec" id="rCopiar">Copiar reservas</button></div></div>' +
       '<div class="tarjeta" id="relacion"><div class="rel-cab">' + tituloRelacion() + ' · ' + esc(C.NOMBRE_CASA || '') + '<small>' + esc(textoRango()) + '</small></div>' +
-      (cuerpo || '<div class="vacio">' + (S.relPend ? 'Todo al día: ninguna reserva con algo pendiente.' : 'No hay reservas.') + '</div>') + '</div>' +
+      (cuerpo || '<div class="vacio">' + (S.relPend ? 'Ninguna reserva próxima o en curso con algo pendiente.' : 'No hay reservas.') + '</div>') + '</div>' +
       htmlRelacionPdf(grupos);
   }
   function textoRango() {
