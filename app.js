@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.12.1'; // 2.12.1
+  var VERSION = '2.13.0'; // 2.13.0
   var VERSION_FECHA = '18/12/2026'; // 2.10.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -567,8 +567,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<button class="hoy-btn" id="cHoy">Hoy</button></div>' +
       '<button class="icono" id="cSig" aria-label="Mes siguiente">›</button></div></div>' +
       '<div class="dias-sem"><div>L</div><div>M</div><div>X</div><div>J</div><div>V</div><div>S</div><div>D</div></div>' +
-      '<div id="rejilla">' + semanas + '</div></div>' +
+      '<div id="rejilla">' + semanas + '</div><p class="coc-aviso" id="cocAviso" hidden></p></div>' +
       '<div class="cal-accesos"><button class="btn sec" data-acc="proximas">Próximas</button><button class="btn sec" data-acc="findes">Fines de semana</button></div>';
+    ponerCocina(); pedirCocina();  // 2.13.0
     $$('.cal-accesos [data-acc]').forEach(function (b) { b.onclick = function () { S.filtro = b.dataset.acc; ir('reservas'); }; });
     $('#cAnt').onclick = function () { S.mes = new Date(m.getFullYear(), m.getMonth() - 1, 1); pintarCalendario(); };
     $('#cSig').onclick = function () { S.mes = new Date(m.getFullYear(), m.getMonth() + 1, 1); pintarCalendario(); };
@@ -587,11 +588,50 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }, { passive: true });
   }
 
+  // ---------------- 2.13.0 (D60) · Cobertura de cocina: la da la app de Menús y aquí solo se enseña ----------------
+  var COC = {
+    ok: ['Cocina cubierta', '<circle cx="8" cy="8" r="8" fill="#1F7A45"/><path d="M4.3 8.3l2.6 2.6 4.8-5.4" fill="none" stroke="#fff" stroke-width="2"/>'],
+    parte: ['Cocina cubierta en parte', '<path d="M8 .6L16 15.2H0z" fill="#E8A317"/><path d="M8 5.4v4.8M8 11.6v1.9" stroke="#2B1D00" stroke-width="1.9"/>'],
+    no: ['Cocina sin cubrir', '<circle cx="8" cy="8" r="8" fill="#B42318"/><path d="M5 5l6 6M11 5l-6 6" stroke="#fff" stroke-width="2"/>']
+  };
+  function marcaCocina(c) { return '<span class="coc" role="img" title="' + COC[c][0] + '" aria-label="' + COC[c][0] + '"><svg viewBox="0 0 16 16" aria-hidden="true">' + COC[c][1] + '</svg></span>'; }
+  /** ok: todos los servicios con cocinera confirmada · no: ninguno · parte: algunos · '': ese día no hay. */
+  function estadoCocina(f) {
+    var l = (S.cocina && S.cocina.dias && f >= hoyTxt() && S.cocina.dias[f]) || [], n = l.filter(function (x) { return x.estado === 'confirmado'; }).length;
+    return !l.length ? '' : n === l.length ? 'ok' : n ? 'parte' : 'no';
+  }
+  function ponerCocina() {
+    $$('#rejilla .cdia').forEach(function (b) {
+      var v = b.querySelector('.coc'), c = estadoCocina(b.dataset.f);
+      if (v) v.remove();
+      if (c) b.querySelector('.n').insertAdjacentHTML('afterend', marcaCocina(c));
+    });
+    var a = $('#cocAviso');
+    if (a) { a.hidden = !(S.cocina && S.cocina.error); a.textContent = 'Cocina: ahora no se pueden leer los turnos de Menús.'; }
+  }
+  /** Pide los turnos por detrás, como mucho una vez por minuto. Si falla, el calendario sigue igual, sin marcas. */
+  function pedirCocina() {
+    if (S.sinConexion || S.pidiendoCocina || (S.cocina && Date.now() - S.cocina.t < 60000)) return;
+    var fresco = !S.cocina;
+    S.pidiendoCocina = true;
+    usarDB(function () { return DB.coberturaCocina(fresco); })
+      .then(function (d) { S.cocina = { t: Date.now(), dias: d.dias || {} }; }, function () { S.cocina = { t: Date.now(), error: true }; })
+      .then(function () { S.pidiendoCocina = false; ponerCocina(); });
+  }
+  function htmlCocinaDia(f) {
+    if (!estadoCocina(f)) return '';
+    return '<div class="coc-dia"><b>Cocina</b>' + S.cocina.dias[f].map(function (x) {
+      var n = x.cocineras.map(function (c) { return esc(c || 'Sin nombre'); });
+      var t = x.estado === 'libre' ? 'sin cocinera' : x.estado === 'conflicto' ? n.join(' y ') + ' · falta elegir' : x.estado === 'pendiente' ? n[0] + ' · pendiente de confirmar' : n[0];
+      return '<p>' + marcaCocina(x.estado === 'confirmado' ? 'ok' : 'no') + '<span>' + (x.turno === 'comida' ? 'Comida' : 'Cena') + ': <b>' + t + '</b></span></p>';
+    }).join('') + '</div>';
+  }
+
   /** Hoja con todo lo de un día (también lo cancelado) y botón de nueva reserva. */
   function hojaDia(f) {
     var lista = ordenar(reservas().filter(function (r) { return f >= r.entrada && f <= r.salida; }));
     var tf = diaSemana(f); tf = tf.charAt(0).toUpperCase() + tf.slice(1);
-    modal('<p style="margin-bottom:10px"><b>' + esc(tf) + '</b></p>' +
+    modal('<p style="margin-bottom:10px"><b>' + esc(tf) + '</b></p>' + htmlCocinaDia(f) +
       (lista.length ? lista.map(function (r) {
         return '<button class="linea-dia ' + clases(r) + '" data-id="' + esc(r.id) + '"><span class="punto"></span><span><b>' + esc(r.grupo) + '</b><br>' +
           '<small>' + (r.horaConfirmada === 'No' ? '' : esc(r.horaEntrada) + ' ') + legible(r.entrada) + ' → ' + (r.horaConfirmada === 'No' ? '' : esc(r.horaSalida) + ' ') + legible(r.salida) + (r.horaConfirmada === 'No' ? ' · hora por confirmar' : '') + '</small> ' + etiquetas(r) + '</span></button>';
@@ -3543,7 +3583,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     });
   };
   if ($('#btnBuscar')) $('#btnBuscar').onclick = abrirCerrarBuscador; // 2.7.1
-  $('#btnRecargar').onclick = function () { (S.cola || Promise.resolve()).then(function () { recargar(false, false, true); }); };  // 2.10.1: lee la hoja de nuevo
+  $('#btnRecargar').onclick = function () { S.cocina = null; (S.cola || Promise.resolve()).then(function () { recargar(false, false, true); }); };  // 2.10.1: lee la hoja de nuevo
   window.addEventListener('hashchange', function () {
     if (!S.inactiva && typeof S.hayCambios === 'function' && S.hayCambios() && location.hash !== ultimoHash) {
       var volverA = ultimoHash || '#/';

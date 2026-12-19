@@ -35,6 +35,7 @@
  *   DB.leerFirma(enlace) / DB.enviarFirma(enlace, datos) / DB.adjuntarComprobante(enlace, datos)
  *   DB.archivarFirma(enlace, pdf) / DB.adjuntarComprobantePago(enlace, datos) (página pública de firma)
  *   DB.anotar(id, tipo, texto)            → { id, estado }   (bitácora: nota, enlace enviado, presupuesto/contrato/liquidación enviados, señal)
+ *   DB.coberturaCocina(fresco)            → { dias: { 'AAAA-MM-DD': [{ turno, estado, cocineras }] } }   (2.14.0: turnos de la app de Menús, solo lectura)
  *   DB.prepararFormulario(id)             → { id, enlace, estado, estado }   (crea el enlace del grupo si no existe)
  *   DB.aplicarFormulario(id)              → { id, estado }   (pasa a la reserva lo que envió el grupo)
  *   DB.abrirFormulario(id, abierto)       → { id, estado, estado }
@@ -99,6 +100,7 @@
     archivarFirma: async function (enlace, pdf, tipo) { return llamar('firmaArchivo', { pdf: pdf, tipo: tipo || 'condiciones' }, String(enlace || '')); },
     adjuntarComprobantePago: async function (enlace, datos) { return llamar('firmaComprobantePago', datos || {}, String(enlace || '')); },
     anotar: async function (id, tipo, texto) { return llamar('anotar', { id: id, tipo: tipo, texto: texto || '' }); },
+    coberturaCocina: async function (fresco) { return llamar('cocina', { fresco: !!fresco }); },
     prepararFormulario: async function (id) { return llamar('formularioEnlace', { id: id }); },
     aplicarFormulario: async function (id) { return llamar('formularioAplicar', { id: id }); },
     abrirFormulario: async function (id, abierto) { return llamar('formularioEstado', { id: id, abierto: !!abierto }); },

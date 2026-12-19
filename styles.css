@@ -1646,4 +1646,13 @@ button.aviso-arch { display: block; width: 100%; text-align: left; border: 0; fo
 .pastilla.ok { background: #1E5A37; }
 #btnRecargar.girando svg { animation: gira 1s linear infinite; }
 
+/* 2.13.0: cobertura de cocina */
+.coc { display: inline-block; width: 15px; height: 15px; flex: 0 0 15px; }
+.coc svg { display: block; width: 100%; height: 100%; }
+.cdia .coc { margin: 2px 0 0 auto; }
+.cdia .coc + .marca-canc { margin-left: 2px; }
+.coc-dia { border: 1.5px solid var(--linea); border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; background: #fff; }
+.coc-dia p { display: flex; gap: 8px; align-items: center; margin: 4px 0 0; }
+.coc-aviso { font-size: 12px; color: var(--texto-2); margin: 8px 2px 0; }
+
 @media print { .pastilla { display: none !important; } }
