@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.18.0'; // 2.18.0
-  var VERSION_FECHA = '20/12/2026'; // 2.18.0
+  var VERSION = '2.18.1'; // 2.18.1
+  var VERSION_FECHA = '20/12/2026'; // 2.18.1
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -2317,7 +2317,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       entrada: r.entrada, salida: r.salida, horaEntrada: sinH ? '' : r.horaEntrada, horaSalida: sinH ? '' : r.horaSalida, horaConfirmada: r.horaConfirmada, pax: px,
       servicios: (r.servicios || []).map(function (x) { return [x.fecha, x.servicio, x.adultos || 0, x.ninos || 0, x.bebes || 0]; }),
       lineas: c.lineas, total: c.total, notaAst: c.notaAst,
-      fianza: { paga: r.pagaFianza !== 'No', nota: liq ? '' : diaNuevo(r) ? 'Sin fianza.' : 'Sin fianza: quedará reservada al recibir las condiciones firmadas.', importe: importeFianza(r, c), pagada: liq && r.pagaFianza !== 'No' && senalPagada(r).pagada, descontar: liq && !!descontarFz },
+      fianza: { paga: r.pagaFianza !== 'No', nota: liq ? '' : r.pagaFianza !== 'No' ? 'Se paga al aceptar. Al recibirla, la Casa confirmará la reserva. Se descuenta en la liquidación o se devuelve después.' : diaNuevo(r) ? 'Sin fianza.' : 'Sin fianza: quedará reservada al recibir las condiciones firmadas.', importe: importeFianza(r, c), pagada: liq && r.pagaFianza !== 'No' && senalPagada(r).pagada, descontar: liq && !!descontarFz },
       cond: { gratis: +cfg('edad.gratis_hasta') || 4, adulto: +cfg('edad.adulto_desde') || 9, soloUso: cfgNum('precio.solo_uso'), cerrado: c.cerrado, texto: cfg('texto.condiciones') },
       piePago: liq ? cfg('texto.pie_pago') : '', diasPago: cfg('pago.dias_despues') || '5', horarios: { desayuno: horaComida('Desayuno'), comida: horaComida('Comida'), cena: horaComida('Cena') },
       casa: { nombre: cfg('casa.nombre'), direccion: cfg('casa.direccion'), cp_ciudad: cfg('casa.cp_ciudad'), cif: cfg('casa.cif'), telefono: cfg('casa.telefono'), email: cfg('casa.email'), iban: cfg('casa.iban') } };

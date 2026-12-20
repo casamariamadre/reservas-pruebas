@@ -335,7 +335,7 @@
     var concepto = 'Fianza – ' + (r.grupo || '') + ' – ' + (r.entrada ? legible(r.entrada) : '');
     if (s.pagada) {
       return '<div class="card senal-box ok"><div class="card-tit">Pago de la fianza</div>' +
-        '<p class="senal-msg ok">✓ Fianza recibida. Su reserva está confirmada.</p></div>';
+        '<p class="senal-msg ok">✓ Fianza recibida. ' + (INFO.confirmada === false ? 'La Casa confirmará su reserva.' : 'Su reserva está confirmada.') + '</p></div>';
     }
     var datosPago =
       (imp ? '<div class="pre-fila"><span>Importe de la fianza</span><b>' + eur(imp) + '</b></div>' : '') +

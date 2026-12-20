@@ -168,7 +168,7 @@
     var r = INFO.reserva || {};
     var concepto = 'Fianza – ' + (r.grupo || '') + ' – ' + (r.entrada ? legible(r.entrada) : '');
     return '<div class="card senal-aviso"><div class="card-tit pri">Fianza pendiente</div>' +
-      '<div class="hint" style="margin-bottom:6px">Para confirmar la reserva, recuerde abonar la fianza' + (s.enlaceFirma ? ' y adjuntar el comprobante' : '') + ':</div>' +
+      '<div class="hint" style="margin-bottom:6px">Para que la Casa pueda confirmar la reserva, recuerde abonar la fianza' + (s.enlaceFirma ? ' y adjuntar el comprobante' : '') + ':</div>' +
       (s.importe ? '<div class="pre-fila"><span>Importe</span><b>' + eur(s.importe) + '</b></div>' : '') +
       (s.iban ? '<div class="pre-fila"><span>Cuenta (IBAN)</span><b class="iban">' + esc(s.iban) + '</b></div>' : '') +
       '<div class="pre-fila"><span>Concepto</span><b>' + esc(concepto) + '</b></div>' +
