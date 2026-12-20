@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.17.0'; // 2.17.0
-  var VERSION_FECHA = '20/12/2026'; // 2.17.0
+  var VERSION = '2.18.0'; // 2.18.0
+  var VERSION_FECHA = '20/12/2026'; // 2.18.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -1001,57 +1001,44 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var b = ultimaNota(r, ['Enlace de pago: pendiente', 'Enlace de pago enviado']);
     return !!b && b.accion === 'Enlace de pago: pendiente' && !marcaDoc(r, 'Cobrado', 'Cobro: marcado sin cobrar').enviado && !(r.firma && r.firma.comprobantePago);
   }
-  /** 2.16.0: el borrador revisado pasa a liquidación enviada (copia fija) y se abre la pantalla de envío. */
-  function aprobarLiquidacion(r, descontar) {
+  /** 2.18.0: copia fija de un documento emitido (no cambia nunca: se pide una vez). */
+  var COPIAS = {};
+  function leerEmision(eid) {
+    return COPIAS[eid] ? Promise.resolve(COPIAS[eid]) : usarDB(function () { return DB.verDocumento(eid); }).then(function (d) { COPIAS[eid] = d; return d; });
+  }
+  /** 2.18.0: última versión validada (marcada como enviada) de un tipo de documento. */
+  function ultValidada(r, tipoDoc) { return emisionesDe(r, tipoDoc).filter(function (e) { return e.enviadoEl; }).pop() || null; }
+  /** 2.18.0: «Validar»: una sola confirmación, copia fija con versión y marca de enviado. tipoDoc: presupuesto | actualizado | liquidacion. */
+  function validarHoja(r, tipoDoc, descontar) {
     if (S.sinConexion) return toast('Sin conexión.', true);
-    var pagar = DOCS.aPagar(hojaViva(r, 'liquidacion', descontar));
-    confirmar('<b>Aprobar la liquidación · a pagar ' + euros(pagar) + '</b><br><br>Quedará marcada como enviada, con su copia fija. Se bloquean los servicios, las fechas, las personas y la fianza.<br><br>Después, envíasela al grupo: se abre la pantalla de envío.', 'Aprobar y marcar como enviada').then(function (ok) {
+    var liq = tipoDoc === 'liquidacion', d = hojaViva(r, tipoDoc, descontar), total = DOCS.aPagar(d), pc = precioCerrado(r);
+    var ninos = (r.servicios || []).some(function (x) { return x.servicio === 'Noche' && x.ninos > 0; });
+    function fila(a, b) { return '<div class="dato"><span>' + a + '</span><span><b>' + b + '</b></span></div>'; }
+    confirmar('<b>Validar ' + (liq ? 'la liquidación' : tipoDoc === 'actualizado' ? 'el presupuesto actualizado' : 'el presupuesto') + '</b></p>' +
+      (tipo(r) === 'Alojamiento' ? fila('Precio', pc ? 'Cerrado' : 'Precios generales') : '') +
+      (pc ? fila('Por adulto y noche', pc.a == null ? 'sin indicar' : euros(pc.a)) + (ninos || pc.n != null ? fila('Por niño y noche', pc.n == null ? 'sin indicar' : euros(pc.n)) : '') : '') +
+      fila(liq ? 'A pagar' : 'Total', liq || total > 0 ? euros(total) : 'sin importe todavía') +
+      (pc && (pc.a == null || (ninos && pc.n == null)) ? '<div class="aviso-suave">Falta un precio por persona y noche.</div>' : '') +
+      '<p class="sub">' + (liq ? 'Quedará marcada como enviada y se bloquean los servicios, las fechas, las personas y la fianza.' : 'Quedará marcado como enviado. Después podrás imprimirlo y enviarlo al grupo.'), 'Validar').then(function (ok) {
       if (!ok) return;
       cargando(true);
-      usarDB(function () { return DB.emitirDocumento(r.id, 'liquidacion', { enviado: true, descontar: !!descontar, visto: pagar, pagoAparte: true }); }).then(function () {
-        cargando(false);
-        var x = reserva(r.id) || r;
-        pintar(); enviarLiquidacion(x);
+      usarDB(function () { return DB.emitirDocumento(r.id, tipoDoc, { enviado: true, validar: true, descontar: !!descontar, visto: total, pagoAparte: liq }); }).then(function (x) {
+        if (x && x.emision && x.datos) COPIAS[x.emision.eid] = Object.assign({}, x.emision, { datos: x.datos });
+        cargando(false); pintar(); toast((liq ? 'Validada' : 'Validado') + (x && x.emision ? ' · v' + x.emision.version : '') + '. Ya puedes enviar' + (liq ? 'la' : 'lo') + '.');
         setTimeout(function () { archivarPendientes(reserva(r.id)); }, 1500);
-      }).catch(function (e) { cargando(false); toast(e.message || 'No se pudo guardar la liquidación.', true); recargar(true); });
+      }).catch(function (e) { cargando(false); toast(e.message || 'No se pudo validar.', true); recargar(true); });
     });
   }
-  /** 2.16.0: envío de la liquidación ya aprobada: 1) descargar y enviar el PDF; 2) enviar el enlace de pago. */
-  function enviarLiquidacion(r) {
-    var enlace = enlacePago(r), em = emisionesDe(r, 'liquidacion').pop(), que = enlace ? 'el enlace de pago' : 'los datos de pago', hecho = !faltaEnlacePago(r);
-    modal('<div style="font-size:14px;color:#6F6560;margin-bottom:6px">Enviar al grupo · <b>' + esc(r.grupo || '') + '</b></div>' +
-      '<div class="env-ok">✓ Liquidación marcada como enviada' + (em ? ' · v' + em.version + (em.importe !== '' ? ' · ' + euros(+em.importe) : '') : '') + '</div>' +
-      '<div class="env-paso"><b>1. Descarga el PDF y envíalo al grupo</b><span class="sub">Se guarda en este equipo o móvil. Adjúntalo tú en el WhatsApp o en el correo.</span>' +
-      '<div class="fila-btns" style="margin-top:8px"><button class="btn" data-r="pdf">Descargar el PDF</button></div><p class="env-hecho" id="envPdf" hidden>✓ PDF descargado. Envíalo al grupo y sigue con el paso 2.</p></div>' +
-      '<div class="env-paso"><b>2. Después, envía ' + que + '</b><span class="sub">' + (enlace ? 'Lleva la cuenta y la página para subir el justificante.' : 'Esta reserva no tiene página de pago: el mensaje lleva la cuenta y pide el justificante como respuesta.') + '</span>' +
-      '<label class="sub" for="msjTxt" style="display:block;margin:8px 0 4px">Texto (puedes cambiarlo antes de enviar)</label>' +
-      '<textarea class="entrada" id="msjTxt" style="min-height:200px;line-height:1.45;font-family:inherit">' + esc(textoMensaje(r, 'liquidacion', enlace)) + '</textarea>' +
-      '<div class="fila-btns" style="margin-top:8px"><button class="btn" data-r="wa" style="background:#2E7D4F;border-color:#2E7D4F">WhatsApp</button><button class="btn" data-r="mail">Correo</button><button class="btn sec" data-r="copiar">Copiar</button></div>' +
-      '<p class="env-hecho" id="envPago"' + (hecho ? '' : ' hidden') + '>✓ Paso 2 anotado como enviado.</p></div>' +
-      '<div class="fila-btns" style="margin-top:10px"><button class="btn borde" data-r="0">‹ Volver</button></div>',
-      function (e, cerrar) {
-        var b = e.target.closest('[data-r]'); if (!b) return;
-        var k = b.dataset.r, txt = $('#msjTxt').value;
-        if (k === '0') { cerrar(); pintar(); if (!hecho) toast('Recuerda: falta enviar ' + que + '. Queda avisado en Evolución.'); return; }
-        if (S.sinConexion) return toast('Sin conexión.', true);
-        if (k === 'pdf') {
-          cargando(true);
-          usarDB(function () { return DB.emitirDocumento(r.id, 'liquidacion', { enviado: false }); }).then(function (d) { return descargarEmision(d, r); })
-            .then(function () { if ($('#envPdf')) $('#envPdf').hidden = false; }).catch(function (er) { cargando(false); toast(er.message || 'No se pudo preparar el PDF.', true); });
-          return;
-        }
-        if (k === 'wa') window.open('https://wa.me/' + telWhatsApp(r.telefono) + '?text=' + encodeURIComponent(txt), '_blank', 'noopener');
-        if (k === 'copiar') {
-          (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast('Mensaje copiado'); })
-            .catch(function () { try { $('#msjTxt').select(); document.execCommand('copy'); toast('Mensaje copiado'); } catch (x) { toast('Mantén pulsado el texto para copiarlo.', true); } });
-        }
-        var anotado = hecho ? Promise.resolve() : usarDB(function () { return DB.anotar(r.id, 'enlace_pago', k === 'wa' ? 'WhatsApp' : k === 'mail' ? 'Correo' : 'Copiado'); }).then(function () {
-          hecho = true; if ($('#envPago')) $('#envPago').hidden = false;
-        }).catch(function (er) { toast('No se ha podido anotar el envío: ' + (er.message || 'inténtalo de nuevo.'), true); });
-        if (k === 'mail') anotado.then(function () {
-          location.href = 'mailto:' + encodeURIComponent(r.email || '').replace(/%40/g, '@') + '?subject=' + encodeURIComponent('Liquidación · Casa María Madre · ' + (r.grupo || '')) + '&body=' + encodeURIComponent(txt);
-        });
-      });
+  /** 2.18.0: envío de un documento ya validado: el mensaje de siempre, con su PDF. */
+  function enviarValidado(r, tipoDoc) {
+    if (S.sinConexion) return toast('Sin conexión.', true);
+    if (tipoDoc === 'liquidacion') return mensajeGrupo(r, 'liquidacion', enlacePago(r));
+    if (tipoDoc === 'presupuesto' && diaNuevo(r)) return mensajeGrupo(r, 'presupuesto_dia', '');
+    var cual = tipoDoc === 'actualizado' ? 'presupuesto_actualizado' : 'condiciones';
+    if (r.firma && r.firma.enlace) return mensajeGrupo(r, cual, r.firma.enlace);
+    cargando(true);
+    usarDB(function () { return DB.enlaceContrato(r.id, calcularHoja(r).total); }).then(function (d) { cargando(false); mensajeGrupo(reserva(r.id) || r, cual, d.enlace); })
+      .catch(function (e) { cargando(false); toast(e.message, true); });
   }
   function esAceptada(r) { return !!((r.firma && r.firma.estado === 'Firmado') || marcaDoc(r, 'Contrato firmado en papel', 'Contrato: marcado sin firmar').enviado); }
   /** 2.8.0: horarios de las comidas de la Casa (09:00 → 9:00). */
@@ -1189,14 +1176,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     // 8. Liquidación
     var liq = marcaDoc(r, 'Liquidación enviada', 'Liquidación: marcada'), empezo = hoy >= r.entrada;
     var emL = emisionesDe(r, 'liquidacion').pop();  // 2.10.0
-    // 2.16.0: se aprueba desde el borrador; después se envía el PDF y, aparte, el enlace de pago
+    // 2.18.0: se valida desde el borrador; después se envían el PDF y el enlace de pago
     var verLiq = { txt: 'Ver', fn: function () { ir('hoja/' + idq + '?modo=liquidacion&' + suf('estancia')); } }, corrLiq = { txt: 'Corregir la liquidación', fn: function () { corregirLiquidacion(r); } };
     var txtEnv = 'Enviada' + (emL ? ' · v' + emL.version : ''), quePago = enlacePago(r) ? 'el enlace de pago' : 'los datos de pago';
     P.push(liq.enviado && faltaEnlacePago(r) ? { t: 'Liquidación', ap: 'estancia', e: 'aviso', txt: txtEnv + ' · falta enviar ' + quePago, cq: cuandoQuien(liq.b),
-          acc: { txt: 'Enviar ' + quePago, fn: function () { enviarLiquidacion(r); } }, marcas: [verLiq, corrLiq], sig: 'Enviar ' + quePago, ocre: true }
+          acc: { txt: 'Enviar ' + quePago, fn: function () { enviarValidado(r, 'liquidacion'); } }, marcas: [verLiq, corrLiq], sig: 'Enviar ' + quePago, ocre: true }
       : liq.enviado ? { t: 'Liquidación', ap: 'estancia', e: 'ok', txt: txtEnv, cq: cuandoQuien(liq.b), acc: verLiq, marca: corrLiq }
-      : { t: 'Liquidación', ap: 'estancia', e: empezo ? 'ahora' : 'pend', txt: 'Pendiente', cq: '', acc: empezo ? { txt: 'Revisar y aprobar', fn: verLiq.fn } : null,
-          sig: empezo ? 'Revisar, aprobar y enviar la liquidación' : '' });
+      : { t: 'Liquidación', ap: 'estancia', e: empezo ? 'ahora' : 'pend', txt: 'Pendiente', cq: '', acc: empezo ? { txt: 'Revisar y validar', fn: verLiq.fn } : null,
+          sig: empezo ? 'Revisar, validar y enviar la liquidación' : '' });
     // 9. Cobrado (2.5.0: la reserva se cierra al cobrar la liquidación; 2.6.2: comprobante del pago final)
     var cob = marcaDoc(r, 'Cobrado', 'Cobro: marcado sin cobrar'), tieneCompPago = !!(fi && fi.comprobantePago);
     P.push(cob.enviado ? { t: 'Cobrado', ap: 'estancia', e: 'ok', txt: 'Cobrado', cq: cuandoQuien(cob.b),
@@ -1252,38 +1239,20 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       .then(function (d) { cargando(false); compartirEnlace(reserva(r.id) || r, d.enlace); })
       .catch(function (e) { cargando(false); toast(e.message, true); });
   }
-  /** 2.17.0: antes de enviar un presupuesto se ve qué precio se aplica. Resuelve true para seguir. */
-  function revisarPrecio(r) {
-    if (tipo(r) !== 'Alojamiento') return Promise.resolve(true);
-    return new Promise(function (ok) {
-      var pc = precioCerrado(r), h = calcularHoja(r), ninos = (r.servicios || []).some(function (x) { return x.servicio === 'Noche' && x.ninos > 0; });
-      modal('<p><b>Revisa el precio antes de enviar</b></p><div class="dato"><span>Precio</span><span><b>' + (pc ? 'Cerrado' : 'Precios generales') + '</b></span></div>' +
-        (pc ? '<div class="dato"><span>Por adulto y noche</span><span>' + (pc.a == null ? 'sin indicar' : euros(pc.a)) + '</span></div>' + (ninos || pc.n != null ? '<div class="dato"><span>Por niño y noche</span><span>' + (pc.n == null ? 'sin indicar' : euros(pc.n)) + '</span></div>' : '')
-          : '<p class="sub" style="margin:6px 0 0">Esta reserva no tiene precio cerrado.</p>') +
-        '<div class="dato"><span>Total del presupuesto</span><span><b>' + (h.total > 0 ? euros(h.total) : 'sin importe todavía') + '</b></span></div>' +
-        (pc && (pc.a == null || (ninos && pc.n == null)) ? '<div class="aviso-suave">Falta un precio por persona y noche: revísalo antes de enviar.</div>' : '') +
-        '<div class="fila-btns" style="margin-top:12px"><button class="btn borde" data-r="0">Cambiar</button><button class="btn" data-r="1">Continuar</button></div>', function (e, cerrar) {
-        var b = e.target.closest('[data-r]'); if (!b) return;
-        cerrar();
-        if (b.dataset.r === '1') return ok(true);
-        ok(false);
-        ir('servicios/' + encodeURIComponent(r.id) + '?desde=gestionar&ap=condiciones');
-        setTimeout(function () { if ($('#pcA')) { $('#pcA').scrollIntoView({ block: 'center' }); $('#pcA').focus(); } }, 300);
-      });
-    });
-  }
+  /** 2.18.0: solo se envía lo validado. Si el presupuesto no lo está (o ha cambiado), se abre el borrador. */
   function enviarContrato(r) {
     if (S.sinConexion) return toast('Sin conexión.', true);
-    var h = calcularHoja(r);
-    // 2.5.1: sin importe se envían igual (el presupuesto llega un mes antes). 2.5.2: si no hay servicios y sí personas, se calculan antes
-    var seguir = asegurarServicios(r).then(function (r2) { h = calcularHoja(r2); return revisarPrecio(r2); }, function () { return revisarPrecio(r); });  // 2.17.0
-    seguir.then(function (ok) {
-      if (!ok) return;
-      cargando(true);
-      usarDB(function () { return DB.enlaceContrato(r.id, h.total); })
-        .then(function (d) { cargando(false); compartirEnlace(reserva(r.id) || r, d.enlace, 'contrato'); })
-        .catch(function (e) { cargando(false); toast(e.message, true); });
-    });
+    cargando(true);
+    asegurarServicios(r).catch(function () { return r; }).then(function (r2) {  // 2.5.2: si no hay servicios y sí personas, se calculan antes
+      r2 = reserva(r.id) || r2;
+      var ult = ultValidada(r2, 'presupuesto');
+      return (ult ? leerEmision(ult.eid) : Promise.resolve(null)).then(function (c) {
+        cargando(false);
+        if (c && DOCS.igual(c.datos, hojaViva(r2, 'presupuesto'))) return enviarValidado(r2, 'presupuesto');
+        ir('hoja/' + encodeURIComponent(r.id) + '?modo=presupuesto&desde=gestionar&ap=condiciones');
+        toast('Revisa el presupuesto y pulsa «Validar» para poder enviarlo.');
+      });
+    }).catch(function (e) { cargando(false); toast(e.message, true); });
   }
   function recordarSenal(r) {
     if (S.sinConexion) return toast('Sin conexión.', true);
@@ -1295,19 +1264,6 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       cargando(false);
       compartirEnlace(reserva(r.id) || r, d.enlace, 'recordar_senal');
     }).catch(function (e) { cargando(false); toast(e.message, true); });
-  }
-  function enviarPresupuestoActualizado(r) {
-    if (S.sinConexion) return toast('Sin conexión.', true);
-    var h = calcularHoja(r);
-    var seguir = h.total > 0 ? revisarPrecio(r)  // 2.17.0
-      : confirmar('La hoja de estancia de esta reserva no tiene importe (no hay servicios). ¿Enviar el presupuesto actualizado igualmente?', 'Enviar igualmente');
-    seguir.then(function (ok) {
-      if (!ok) return;
-      cargando(true);
-      (r.firma && r.firma.enlace ? Promise.resolve({ enlace: r.firma.enlace }) : usarDB(function () { return DB.enlaceContrato(r.id, h.total); }))
-        .then(function (d) { cargando(false); compartirEnlace(reserva(r.id) || r, d.enlace, 'presupuesto_actualizado'); })  // 2.10.0: la versión se guarda al enviar, no al abrir
-        .catch(function (e) { cargando(false); toast(e.message, true); });
-    });
   }
   function abrirComprobanteBase(pedir) {
     if (S.sinConexion) return toast('Sin conexión.', true);
@@ -1388,13 +1344,13 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var htmlDocCt = htmlContrato(d, r);
       vista.innerHTML = botonVolver() + '<div class="hoja-barra"><div class="fila-btns">' +
         (!d.firmado ? '<button class="btn sec" id="ctEnviar">Enviar para aceptar</button>' : '') +
-        '<button class="btn" id="ctPdf">Imprimir / PDF</button></div>' +
+        (d.firmado ? '<button class="btn" id="ctPdf">Imprimir / PDF</button>' : '') + '</div>' +  // 2.18.0: sin firmar, solo en pantalla
         (d.firmado ? '<p class="sub" style="margin:8px 0 0">Aceptado y firmado por <b>' + esc(d.nombre) + '</b> el ' + esc(marcaLegible(d.firmadoEl)) + '.' + (d.archivado ? '<br>' + textoArchivado(d.archivado) : '') + '</p>'
           : '<p class="sub" style="margin:8px 0 0">Vista previa: el grupo aún no lo ha aceptado.' + (d.incompleto ? ' <b>Falta completar el texto de las condiciones en Administración › Contrato.</b>' : '') + '</p>') + '</div>' +
         '<div class="hoja-marco">' + htmlDocCt + '</div>' + pieVolver;
       enlazarVolver(null, dest, true);
       if ($('#ctEnviar')) $('#ctEnviar').onclick = function () { enviarContrato(r); };
-      $('#ctPdf').onclick = function () {
+      if ($('#ctPdf')) $('#ctPdf').onclick = function () {
         archivarPendientes(r);  // 2.10.0: solo si aún no tiene PDF
         imprimirDoc('imprimiendo-hoja', 'Condiciones · ' + r.grupo);
       };
@@ -2361,7 +2317,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       entrada: r.entrada, salida: r.salida, horaEntrada: sinH ? '' : r.horaEntrada, horaSalida: sinH ? '' : r.horaSalida, horaConfirmada: r.horaConfirmada, pax: px,
       servicios: (r.servicios || []).map(function (x) { return [x.fecha, x.servicio, x.adultos || 0, x.ninos || 0, x.bebes || 0]; }),
       lineas: c.lineas, total: c.total, notaAst: c.notaAst,
-      fianza: { paga: r.pagaFianza !== 'No', nota: liq ? '' : 'Sin fianza: quedará reservada al recibir las condiciones firmadas.', importe: importeFianza(r, c), pagada: liq && r.pagaFianza !== 'No' && senalPagada(r).pagada, descontar: liq && !!descontarFz },
+      fianza: { paga: r.pagaFianza !== 'No', nota: liq ? '' : diaNuevo(r) ? 'Sin fianza.' : 'Sin fianza: quedará reservada al recibir las condiciones firmadas.', importe: importeFianza(r, c), pagada: liq && r.pagaFianza !== 'No' && senalPagada(r).pagada, descontar: liq && !!descontarFz },
       cond: { gratis: +cfg('edad.gratis_hasta') || 4, adulto: +cfg('edad.adulto_desde') || 9, soloUso: cfgNum('precio.solo_uso'), cerrado: c.cerrado, texto: cfg('texto.condiciones') },
       piePago: liq ? cfg('texto.pie_pago') : '', diasPago: cfg('pago.dias_despues') || '5', horarios: { desayuno: horaComida('Desayuno'), comida: horaComida('Comida'), cena: horaComida('Cena') },
       casa: { nombre: cfg('casa.nombre'), direccion: cfg('casa.direccion'), cp_ciudad: cfg('casa.cp_ciudad'), cif: cfg('casa.cif'), telefono: cfg('casa.telefono'), email: cfg('casa.email'), iban: cfg('casa.iban') } };
@@ -2377,43 +2333,51 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var modos = acep ? [['aceptado', 'Aceptado'], ['presupuesto', 'Actualizado'], ['liquidacion', 'Liquidación']] : [['presupuesto', 'Presupuesto'], ['liquidacion', 'Liquidación']];
     var sufOrigen = (q.desde ? '&desde=' + encodeURIComponent(q.desde) : '') + (q.ap ? '&ap=' + encodeURIComponent(q.ap) : '');
     var emLiq = emisionesDe(r, 'liquidacion').pop(), liqFija = modo === 'liquidacion' && r.liquidada;  // 2.10.0: enviada = copia fija
-    var fijo = modo === 'aceptado' || (liqFija && !!emLiq), datosFijos = null;
     var mostrarIntFz = modo === 'liquidacion' && !liqFija && r.pagaFianza !== 'No' && senalPagada(r).pagada;
     var descontarFz = modo === 'liquidacion' && r.pagaFianza !== 'No' && senalPagada(r).pagada ? ultimaMarcaFianzaDescontada(r) : false;
     var modoDoc = modo === 'presupuesto' && acep ? 'actualizado' : modo;
-    var tipoEm = modoDoc === 'actualizado' || modoDoc === 'liquidacion' || modoDoc === 'presupuesto' ? modoDoc : '', ultEm = tipoEm ? emisionesDe(r, tipoEm).filter(function (e) { return e.enviadoEl; }).pop() : null;
+    var tipoEm = modoDoc === 'actualizado' || modoDoc === 'liquidacion' || modoDoc === 'presupuesto' ? modoDoc : '', ultEm = tipoEm ? ultValidada(r, tipoEm) : null;
+    // 2.18.0: un presupuesto está validado mientras diga lo mismo que su última versión validada; si cambia, vuelve a borrador
+    var copiaEm = modo === 'presupuesto' && ultEm ? COPIAS[ultEm.eid] : null, esperando = modo === 'presupuesto' && !!ultEm && !copiaEm;
+    var validado = !!copiaEm && DOCS.igual(copiaEm.datos, hojaViva(r, modoDoc));
+    var fijo = modo === 'aceptado' || validado || (liqFija && !!emLiq), datosFijos = null, borrador = !fijo && !liqFija && !esperando;
     vista.innerHTML = botonVolver() +
       '<div class="hoja-barra"><div class="segmento" id="hModo">' + modos.map(function (x) { return '<button type="button" data-m="' + x[0] + '"' + (modo === x[0] ? ' class="activo"' : '') + '>' + x[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="fila-btns">' + (modo === 'aceptado' ? '' : liqFija ? '<button class="btn sec" id="hCorr">Corregir la liquidación</button>' : '<button class="btn sec" id="hServ">Corregir servicios</button>') + (fijo ? '<button class="btn" id="hPdf">Imprimir / PDF</button>' : '') +  // 2.16.0: el borrador no se imprime ni se descarga
-        (modo === 'liquidacion' ? '<button class="btn" id="hEnviar">' + (liqFija ? (faltaEnlacePago(r) ? 'Seguir con el envío' : 'Volver a enviar') : 'Aprobar y marcar como enviada') + '</button>' : '') +
-        (modo === 'presupuesto' && acep ? '<button class="btn" id="hEnviarAct">Enviar al grupo</button>' : '') + '</div></div>' +
+      '<div class="fila-btns">' + (modo === 'aceptado' ? '' : liqFija ? '<button class="btn sec" id="hCorr">Corregir la liquidación</button>' : '<button class="btn sec" id="hServ">Corregir servicios</button>') +
+        (fijo ? '<button class="btn" id="hPdf">Imprimir / PDF</button>' : '') + (validado || liqFija ? '<button class="btn" id="hEnviar">Enviar al grupo</button>' : '') +
+        (borrador ? '<button class="btn" id="hValidar">Validar</button>' : '') + '</div></div>' +  // 2.18.0: en el borrador, solo corregir o validar
       (modo === 'aceptado' ? '<p class="hint hoja-nota">Copia fija de lo que aceptó el grupo. No cambia: los cambios van al presupuesto actualizado y a la liquidación.</p>'
-        : fijo ? '<p class="hint hoja-nota">Copia fija de la liquidación enviada (v' + emLiq.version + '). Para cambiarla, pulsa «Corregir la liquidación» e indica el motivo.</p>'
+        : liqFija && fijo ? '<p class="hint hoja-nota"><b>Validada y marcada como enviada · v' + emLiq.version + '.</b> Para cambiarla, pulsa «Corregir la liquidación» e indica el motivo.' + (faltaEnlacePago(r) ? ' Falta enviar al grupo ' + (enlacePago(r) ? 'el enlace de pago' : 'los datos de pago') + '.' : '') + '</p>'
+        : validado ? '<p class="hint hoja-nota"><b>Validado y marcado como enviado · v' + ultEm.version + '</b> (' + esc(marcaLegible(ultEm.enviadoEl)) + '). Si cambias los servicios o el precio, vuelve a borrador.</p>'
         : liqFija ? '<p class="hint hoja-nota">Enviada antes de la versión 2.10.0: lo que se envió es el PDF archivado en Drive; esta hoja se calcula con los datos de ahora.</p>'
-        : '<p class="hint hoja-nota"><b>Borrador: solo para revisarlo en pantalla.</b> No se imprime ni se descarga. ' + (ultEm ? 'Lo último enviado es la v' + ultEm.version + ' (' + esc(marcaLegible(ultEm.enviadoEl)) + ') y no cambia: está en «Historial y documentos».' : (modo === 'liquidacion' ? 'Corrige lo que haga falta y, cuando esté bien, apruébalo.' : 'Al enviarlo se guarda una copia fija con su versión.')) + '</p>') +
+        : esperando ? ''
+        : '<p class="hint hoja-nota"><b>Borrador.</b> Hasta que pulses «Validar» no se puede imprimir ni enviar.' + (ultEm ? ' Ha cambiado desde la v' + ultEm.version + ' validada (' + esc(marcaLegible(ultEm.enviadoEl)) + ')' + (modo === 'presupuesto' && !diaNuevo(r) ? ', que es la que sigue viendo el grupo' : '') + '.' : '') + '</p>') +
       (mostrarIntFz ? '<label class="hoja-switch" for="hDescFz"><input type="checkbox" id="hDescFz" role="switch"' + (descontarFz ? ' checked' : '') + '><span class="hoja-switch-ui" aria-hidden="true"></span><span class="hoja-switch-txt">Descontar la fianza en esta liquidación</span></label>' : '') +
-      '<div class="hoja-marco" id="hMarco">' + (fijo ? '<div class="vacio">Cargando la copia guardada…</div>' : DOCS.hoja(hojaViva(r, modoDoc, descontarFz))) + '</div>' + (fijo ? '' : '<p class="borr-noimp">Borrador: no se puede imprimir.</p>');
+      '<div class="hoja-marco" id="hMarco">' + (fijo || esperando ? '<div class="vacio">Cargando la copia guardada…</div>' : DOCS.hoja(hojaViva(r, modoDoc, descontarFz))) + '</div>' + (fijo ? '' : '<p class="borr-noimp">Borrador: no se puede imprimir.</p>');
     enlazarVolver(null, dest, true);
+    function fueraDeAqui() { var x = ruta(); return x.vista !== 'hoja' || x.id !== r.id || !$('#hMarco'); }
+    if (esperando) leerEmision(ultEm.eid).then(function () { if (!fueraDeAqui()) pintar(); })
+      .catch(function (e) { if (!fueraDeAqui()) $('#hMarco').innerHTML = '<p class="hd-aviso">' + esc(e.message || 'No se pudo cargar el documento.') + '</p>'; });
     if (fijo) {
-      usarDB(function () { return modo === 'aceptado' ? DB.verContrato(r.id).then(function (d) { return d.aceptado; }) : DB.verDocumento(emLiq.eid).then(function (d) { return d.datos; }); }).then(function (d) {
+      (modo === 'aceptado' ? usarDB(function () { return DB.verContrato(r.id); }).then(function (d) { return d.aceptado; }) : leerEmision(validado ? ultEm.eid : emLiq.eid).then(function (d) { return d.datos; })).then(function (d) {
         datosFijos = d;
         if (!$('#hMarco') || location.hash.indexOf(encodeURIComponent(r.id)) < 0) return;
         $('#hMarco').innerHTML = d ? (d.sinFijar ? '<p class="hd-aviso">Aceptado antes de la versión 2.10.0: falta fijar su copia (Ajustes › Mantenimiento › «Fijar presupuestos ya aceptados»).</p>' : '') + DOCS.hoja(d)
           : '<p class="hd-aviso">Esta reserva se marcó como firmada en papel (antes de la versión 2.8.0) y no tiene guardada la foto del presupuesto. Su PDF, si se envió, está en Drive (Presupuesto).</p>';
       }).catch(function (e) { if ($('#hMarco')) $('#hMarco').innerHTML = '<p class="hd-aviso">' + esc(e.message || 'No se pudo cargar el documento.') + '</p>'; });
     }
-    if ($('#hEnviarAct')) $('#hEnviarAct').onclick = function () { enviarPresupuestoActualizado(r); };  // 2.8.0
     if ($('#hCorr')) $('#hCorr').onclick = function () { corregirLiquidacion(r); };
     $('#hModo').onclick = function (e) { var b = e.target.closest('button'); if (b) reemplazar('hoja/' + encodeURIComponent(r.id) + '?modo=' + b.dataset.m + sufOrigen); };
     if ($('#hDescFz')) $('#hDescFz').onchange = function () {
       descontarFz = this.checked;
       $('#hMarco').innerHTML = DOCS.hoja(hojaViva(r, modoDoc, descontarFz));
     };
-    if ($('#hEnviar')) $('#hEnviar').onclick = function () { if (liqFija) enviarLiquidacion(r); else aprobarLiquidacion(r, !!descontarFz); };  // 2.16.0
+    if ($('#hEnviar')) $('#hEnviar').onclick = function () { enviarValidado(r, modoDoc); };  // 2.18.0
+    if ($('#hValidar')) $('#hValidar').onclick = function () { validarHoja(r, modoDoc, !!descontarFz); };
     if ($('#hServ')) $('#hServ').onclick = function () { ir('servicios/' + encodeURIComponent(r.id) + '?desde=hoja&modo=' + modo + (q.ap ? '&ap=' + encodeURIComponent(q.ap) : '')); };
     if ($('#hPdf')) $('#hPdf').onclick = function () {
       if (!datosFijos) return toast('Espera a que se cargue el documento.', true);
-      imprimirDoc('imprimiendo-hoja', DOCS.TITULO[modoDoc] + (modo === 'liquidacion' ? ' v' + datosFijos.version : '') + ' · ' + datosFijos.grupo);
+      imprimirDoc('imprimiendo-hoja', DOCS.TITULO[modoDoc] + (modo !== 'aceptado' && datosFijos.version ? ' v' + datosFijos.version : '') + ' · ' + datosFijos.grupo);
     };
   }
 
@@ -2584,6 +2548,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     formulario: { tit: 'enviar el formulario', asunto: 'Formulario', log: null },
     recordar_fianza: { tit: 'recordar la fianza', asunto: 'Recordatorio de la fianza', log: 'senal_recordada' },
     presupuesto_actualizado: { tit: 'presupuesto actualizado', asunto: 'Presupuesto actualizado', log: 'presupuesto_actualizado' },
+    presupuesto_dia: { tit: 'enviar el presupuesto', asunto: 'Presupuesto', nota: 'Descarga el PDF y adjúntalo en el WhatsApp o en el correo.' },  // 2.18.0: Día / sala, sin condiciones ni enlace
+    liquidacion: { tit: 'enviar la liquidación', asunto: 'Liquidación', nota: 'Descarga el PDF y adjúntalo. Este mensaje lleva los datos de pago: envíalo también.' },
     cancelacion: { tit: 'avisar de la cancelación', asunto: 'Cancelación de la reserva', log: 'cancelacion_avisada' }
   };
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -2595,7 +2561,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     return a.d + ' de ' + MESES[a.m] + (a.a !== b.a ? ' de ' + a.a : '') + ' al ' + b.d + ' de ' + MESES[b.m] + ' de ' + b.a;
   }
   function textoMensaje(r, cual, enlace) {
-    var t = cfg('mensaje.' + cual) || '';
+    var t = cfg('mensaje.' + cual) || (cual === 'presupuesto_dia' ? 'Hola, {responsable}:\n\nOs adjuntamos el presupuesto de vuestra actividad en la Casa María Madre ({fechas}).\n\nUn saludo,\nCasa María Madre' : '');
     var tieneHuecoEnlace = /\{enlace\}/.test(t);
     var resp = String(r.responsable || '').trim();
     if (!resp) t = t.replace(/,\s*\{responsable\}/g, '');
@@ -2622,20 +2588,16 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function mensajeGrupo(r, cual, enlace, alCerrar, extraLogs) {
     var M = MENSAJES[cual] || MENSAJES.formulario;
     var apuntado = {}, cola = Promise.resolve();
-    // 2.10.0: estos mensajes llevan un documento. Al enviar se guarda su copia fija con versión; si no se puede guardar, no se envía.
-    var TIPO_EMITIR = { condiciones: 'presupuesto', presupuesto_actualizado: 'actualizado' };  // 2.16.0: la liquidación se envía con enviarLiquidacion
-    function fallo(er) { cargando(false); toast(er.message || 'No se pudo guardar el documento; no se ha enviado.', true); }
-    function emitirAhora(enviado) {
-      if (S.sinConexion) return Promise.reject(new Error('Sin conexión.'));
-      cargando(true);
-      return usarDB(function () { return DB.emitirDocumento(r.id, TIPO_EMITIR[cual], { enviado: enviado }); }).then(function (d) {
-        cargando(false);
-        if (enviado) setTimeout(function () { archivarPendientes(reserva(r.id)); }, 1500);
-        return d;
-      });
-    }
+    // 2.18.0: estos mensajes llevan un documento ya validado (la versión la guarda «Validar»); aquí no se emite nada.
+    var TIPO_DOC = { condiciones: 'presupuesto', presupuesto_dia: 'presupuesto', presupuesto_actualizado: 'actualizado', liquidacion: 'liquidacion' }[cual];
     function apuntar(t) {
-      var lista = [TIPO_EMITIR[cual] ? null : (M.log || t)].concat(extraLogs || []).filter(Boolean);  // las emisiones ya las anota el puente
+      if (cual === 'liquidacion') {  // el enlace o los datos de pago, una sola vez
+        if (apuntado.pago || S.sinConexion || !faltaEnlacePago(reserva(r.id) || r)) return;
+        apuntado.pago = 1;
+        cola = cola.then(function () { return usarDB(function () { return DB.anotar(r.id, 'enlace_pago', { enlace_whatsapp: 'WhatsApp', enlace_correo: 'Correo', enlace_copiado: 'Copiado' }[t]); }).catch(function () { delete apuntado.pago; }); });
+        return;
+      }
+      var lista = [TIPO_DOC ? null : (M.log || t)].concat(extraLogs || []).filter(Boolean);
       lista.forEach(function (k) {
         if (apuntado[k] || S.sinConexion) return;
         apuntado[k] = 1;
@@ -2650,29 +2612,35 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<textarea class="entrada" id="msjTxt" style="min-height:240px;line-height:1.45;font-family:inherit">' + esc(textoMensaje(r, cual, enlace)) + '</textarea>' +
       '<p class="sub" style="margin:6px 0 0;font-size:13px">Los textos base se cambian en Ajustes › Administración › Mensajes al grupo.</p>' +
       '<div class="fila-btns" style="margin-top:10px"><button class="btn" data-r="wa" style="background:#2E7D4F;border-color:#2E7D4F">WhatsApp</button><button class="btn" data-r="mail">Correo</button><button class="btn sec" data-r="copiar">Copiar</button></div>' +
-      (TIPO_EMITIR[cual] ? '<div class="fila-btns" style="margin-top:8px"><button class="btn sec" data-r="pdf">Descargar el PDF</button></div>' : '') +
+      (TIPO_DOC ? '<div class="fila-btns" style="margin-top:8px"><button class="btn sec" data-r="pdf">Descargar el PDF</button></div>' : '') +
       '<div class="fila-btns" style="margin-top:8px"><button class="btn borde" data-r="0">‹ Volver</button></div>',
       function (e, cerrar) {
         var b = e.target.closest('[data-r]'); if (!b) return;
         var txt = $('#msjTxt').value;
-        if (b.dataset.r === '0') { cerrar(); cola.then(function () { if (alCerrar) alCerrar(); else pintar(); }); return; }
-        var urlWa = 'https://wa.me/' + telWhatsApp(r.telefono) + '?text=' + encodeURIComponent(txt);
-        if (b.dataset.r === 'pdf') { emitirAhora(false).then(function (d) { return descargarEmision(d, r); }).catch(fallo); return; }
-        if (b.dataset.r === 'wa') {  // 2.10.0: primero se guarda la versión; después se abre WhatsApp
-          if (!TIPO_EMITIR[cual]) { apuntar('enlace_whatsapp'); window.open(urlWa, '_blank', 'noopener'); return; }
-          var w = window.open('', '_blank');
-          emitirAhora(true).then(function () { apuntar(); if (w && !w.closed) { try { w.opener = null; } catch (x) {} w.location.replace(urlWa); } else location.href = urlWa; })
-            .catch(function (er) { if (w && !w.closed) w.close(); fallo(er); });
+        if (b.dataset.r === '0') {
+          cerrar();
+          cola.then(function () {
+            if (alCerrar) alCerrar(); else pintar();
+            if (cual === 'liquidacion' && faltaEnlacePago(reserva(r.id) || r)) toast('Recuerda: falta enviar ' + (enlace ? 'el enlace de pago' : 'los datos de pago') + '. Queda avisado en Evolución.');
+          });
           return;
         }
+        if (b.dataset.r === 'pdf') {
+          var ult = TIPO_DOC === 'liquidacion' ? null : ultValidada(reserva(r.id) || r, TIPO_DOC);
+          if (S.sinConexion) return toast('Sin conexión.', true);
+          cargando(true);
+          (ult ? leerEmision(ult.eid).then(function (x) { return { emision: Object.assign({}, x, { pdf: x.pdf || !!ult.pdf }), datos: x.datos }; }) : usarDB(function () { return DB.emitirDocumento(r.id, TIPO_DOC, { enviado: false }); }))
+            .then(function (d) { return descargarEmision(d, r); }).catch(function (er) { cargando(false); toast(er.message || 'No se pudo preparar el PDF.', true); });
+          return;
+        }
+        if (b.dataset.r === 'wa') { apuntar('enlace_whatsapp'); window.open('https://wa.me/' + telWhatsApp(r.telefono) + '?text=' + encodeURIComponent(txt), '_blank', 'noopener'); return; }
         if (b.dataset.r === 'mail') {
-          var urlM = 'mailto:' + encodeURIComponent(r.email || '').replace(/%40/g, '@') + '?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(txt);
-          if (!TIPO_EMITIR[cual]) { apuntar('enlace_correo'); location.href = urlM; return; }
-          emitirAhora(true).then(function () { apuntar(); location.href = urlM; }).catch(fallo);
+          apuntar('enlace_correo');
+          location.href = 'mailto:' + encodeURIComponent(r.email || '').replace(/%40/g, '@') + '?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(txt);
           return;
         }
         if (b.dataset.r === 'copiar') {
-          if (TIPO_EMITIR[cual]) emitirAhora(true).then(function () { apuntar(); }).catch(fallo); else apuntar('enlace_copiado');
+          apuntar('enlace_copiado');
           var i = $('#msjTxt');
           (navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { toast('Mensaje copiado'); })
             .catch(function () { try { i.select(); document.execCommand('copy'); toast('Mensaje copiado'); } catch (x) { toast('Mantén pulsado el texto para copiarlo.', true); } });
@@ -2681,7 +2649,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   }
   /** Antes de la 2.5.5 cada envío tenía su ventana; ahora todos usan el mensaje ya redactado. */
   function compartirEnlace(r, enlace, cual) {
-    mensajeGrupo(r, cual === 'contrato' ? 'condiciones' : cual === 'recordar_senal' ? 'recordar_fianza' : cual === 'presupuesto_actualizado' ? 'presupuesto_actualizado' : 'formulario', enlace);
+    mensajeGrupo(r, cual === 'recordar_senal' ? 'recordar_fianza' : 'formulario', enlace);
   }
 
   function pintarFormularioRecibido(id) {

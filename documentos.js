@@ -87,6 +87,14 @@
       '<div class="hd-doc-nombre">Hoja de estancia · ' + TITULO[d.modo] + (conVer ? ' v' + d.version : '') + ' · ' + esc(nombreCasa) + '</div></div>';
   }
 
+  /** 2.18.0: ¿dicen lo mismo dos hojas? Fechas, horas, personas, servicios, precios y fianza (no cuentan contacto, entidad ni textos). Igual que claveHoja_ del puente. */
+  function clave(d) {
+    var px = d.pax || {}, fz = d.fianza || {};
+    return JSON.stringify([d.entrada, d.salida, d.horaConfirmada === 'No' ? 'No' : (d.horaEntrada || '') + '-' + (d.horaSalida || ''), [px.adultos || 0, px.ninos || 0, px.bebes || 0],
+      (d.servicios || []).map(function (x) { return x.join('|'); }).sort(), (d.lineas || []).map(function (l) { return [l.txt, l.u, l.p == null ? null : +l.p, l.imp == null ? null : +l.imp]; }), +d.total || 0, fz.paga ? +fz.importe || 0 : 'No']);
+  }
+  function igual(a, b) { return !!a && !!b && clave(a) === clave(b); }
+
   /** Condiciones que acompañaban a un presupuesto enviado (sin firmar). */
   function condicionesVistas(c) {
     if (!c) return '';
@@ -110,5 +118,5 @@
       kv('Alergias (anónimas)', d.archivado ? 'Archivadas el ' + legible(d.archivado) : (f.alergias || []).map(function (a) { return a.persona + ': ' + (a.alergenos || []).concat(a.otras ? [a.otras] : []).join(', '); }).join(' · ')) + '</table>' +
       '<h4>Servicios por día</h4><table class="hd-tabla">' + Object.keys(por).sort().map(function (t) { return kv(corto(t), por[t].join(' · ')); }).join('') + '</table></div>';
   }
-  window.DOCS = { hoja: hoja, condicionesVistas: condicionesVistas, formulario: formulario, aPagar: aPagar, TITULO: TITULO };
+  window.DOCS = { hoja: hoja, condicionesVistas: condicionesVistas, formulario: formulario, aPagar: aPagar, igual: igual, TITULO: TITULO };
 })();

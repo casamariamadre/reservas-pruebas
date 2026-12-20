@@ -1581,7 +1581,7 @@ button.aviso-arch { display: block; width: 100%; text-align: left; border: 0; fo
 
 @media print { .pastilla { display: none !important; } }
 
-/* 2.16.0 · borrador: solo para revisar en pantalla (marca de agua; no se imprime) y envío de la liquidación en dos pasos */
+/* 2.16.0 · borrador: solo para revisar en pantalla (marca de agua; no se imprime) */
 .hoja-doc.borrador { position: relative; }
 .hd-agua { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='260'%3E%3Ctext x='180' y='140' text-anchor='middle' font-family='Arial,sans-serif' font-size='50' font-weight='700' letter-spacing='5' fill='%2385200C' fill-opacity='.15' transform='rotate(-30 180 130)'%3EBORRADOR%3C/text%3E%3C/svg%3E") repeat center top; }
 .borr-noimp { display: none; }
@@ -1590,7 +1590,3 @@ button.aviso-arch { display: block; width: 100%; text-align: left; border: 0; fo
   body[data-vista="hoja"] .hoja-nota { display: none !important; }
   .borr-noimp { display: block !important; font-size: 16pt; text-align: center; padding: 60mm 10mm; }
 }
-.env-ok { background: #E6F2EA; color: #1E5A37; border-radius: 12px; padding: 10px 14px; font-weight: 700; }
-.env-paso { border: 1px solid var(--linea); border-radius: 12px; padding: 12px; margin-top: 10px; }
-.env-paso > b { display: block; margin-bottom: 4px; }
-.env-hecho { color: #1E5A37; font-weight: 700; margin: 8px 0 0; }
