@@ -65,7 +65,7 @@
     function hora(h) { return d.horaConfirmada === 'No' ? ', hora por confirmar' : h ? ', ' + esc(h) : ''; }
     var sello = TITULO[d.modo].toUpperCase() + conVer + (d.borrador ? ' · BORRADOR' : '');
     var ref = ace ? 'aceptado el ' + legible(d.el) + (d.nombre ? ' por ' + esc(d.nombre) : '') : d.borrador ? 'sin emitir · ' + legible(d.el) : 'emitido el ' + legible(d.el);
-    return '<div class="hoja-doc">' +
+    return '<div class="hoja-doc' + (d.borrador ? ' borrador' : '') + '">' + (d.borrador ? '<div class="hd-agua" aria-hidden="true"></div>' : '') +  // 2.16.0: marca de agua
       '<div class="hd-cab"><div><div class="hd-casa">' + esc(nombreCasa) + '</div>' + (dir1 ? '<div class="hd-dir">' + dir1 + '</div>' : '') + (dir2 ? '<div class="hd-dir">' + dir2 + '</div>' : '') + '</div>' +
       '<div class="hd-tit"><div>Hoja de estancia</div><span class="hd-sello' + (d.borrador ? ' borr' : liq ? ' liq' : ace ? ' acep' : act ? ' act' : '') + '">' + sello + '</span><small>Ref. ' + esc(d.ref) + ' · ' + ref + '</small>' +
       (d.sustituye && !ace ? '<small>Sustituye a la versión ' + esc(d.sustituye.version) + ' del ' + legible(d.sustituye.el) + '</small>' : '') + '</div></div>' +
