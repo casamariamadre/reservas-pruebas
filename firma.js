@@ -75,7 +75,6 @@
     document.body.classList.add('con-guia'); document.body.appendChild(d);
     d.querySelector('button').focus({ preventScroll: true });
   }
-  document.addEventListener('click', function (e) { if (e.target.closest('#bGuia')) verGuia(); });
 
   function mensaje(tit, txt, casa) {
     pie.hidden = true;
@@ -482,7 +481,7 @@
     var tieneDatosEnt = !!((p.cargo || '').trim() || (p.entidad || '').trim() || (p.cif || '').trim() || (p.domicilio || '').trim());
     var hayEntPrevia = tieneDatosEnt && !!((p.entidad || '').trim() || (p.cif || '').trim() || (p.domicilio || '').trim());
     vista.innerHTML =
-      '<div><h2>Presupuesto y condiciones</h2><div class="hint">Revíselos. Después marque la casilla y firme con el dedo.</div><button type="button" class="b-guia" id="bGuia">¿Qué os toca hacer?</button></div>' +
+      '<div><h2>Presupuesto y condiciones</h2><div class="hint">Revíselos. Después marque la casilla y firme con el dedo.</div></div>' +
       bloquePago() +
       presupuesto() +
       bloqueSenal(true) +
