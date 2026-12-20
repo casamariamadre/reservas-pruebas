@@ -1590,3 +1590,22 @@ button.aviso-arch { display: block; width: 100%; text-align: left; border: 0; fo
   body[data-vista="hoja"] .hoja-nota { display: none !important; }
   .borr-noimp { display: block !important; font-size: 16pt; text-align: center; padding: 60mm 10mm; }
 }
+
+/* 2.19.0 · Gestionar: una lista de pasos, un botón principal por paso */
+.apartado.paso-ap > summary { flex-wrap: nowrap; justify-content: flex-start; padding: 11px 14px; }
+.apartado.paso-ap > summary .paso-t { flex: 1; }
+.apartado.paso-ap .paso-i { font-style: normal; }
+.apartado.paso-ap.e-ok .paso-i { background: #E8F2EA; border-color: #4E9A6A; color: #1F5F3A; }
+.apartado.paso-ap.e-ahora .paso-i { background: #85200C; border-color: #85200C; color: #fff; font-size: 10px; }
+.apartado.paso-ap.e-aviso .paso-i { background: #FFF1D6; border-color: #C98A00; color: #7A4B00; }
+.apartado.paso-ap .paso-t em { font-style: normal; display: block; font-size: 14px; font-weight: 400; }
+.apartado.paso-ap.toca { border: 2px solid var(--pri); }
+.apartado.paso-ap .ap-cuerpo > .sub { margin: 0 0 10px; }
+.paso-main { margin-top: 10px; }
+.mas-op { margin-top: 12px; border-top: 1px solid var(--linea); }
+.mas-op > summary { cursor: pointer; color: var(--pri); font-weight: 600; font-size: 14px; padding: 11px 0 8px; }
+.mas-op .btn { min-height: 44px; padding: 9px 12px; font-size: 14px; }
+.paso-casa { border: 1.5px dashed #CFC6BD; border-radius: 14px; padding: 10px 14px; margin: 0 0 10px; text-align: center; color: var(--texto-2); font-size: 14px; }
+.msj-preg { margin-top: 12px; padding: 12px; border: 2px solid var(--pri); border-radius: 12px; }
+.msj-preg .fila-btns { margin-top: 8px; }
+.msj-preg[hidden], #msjVolver[hidden], .hoja-switch[hidden], .borr-noimp[hidden] { display: none !important; }
