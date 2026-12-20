@@ -49,3 +49,15 @@
   .hd-sello, .hd-horarios { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .hd-fin { break-inside: avoid; }
 }
+
+/* 2.15.0 · Infografía previa «¿Qué os toca hacer?» */
+.guia { position: fixed; inset: 0; z-index: 50; background: #FAF7F4; display: flex; flex-direction: column; }
+.guia-img { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-top: env(safe-area-inset-top, 0px); text-align: center; }
+.guia-img .fg-marca { justify-content: center; padding: 8px 0 2px; text-align: left; }
+.guia-dib { display: block; width: 100%; height: auto; max-width: 460px; margin: 0 auto; }
+.guia-pie { flex: none; background: #fff; border-top: 1px solid #E0D9CF; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px)); }
+.guia-pie .b-pri { display: block; width: 100%; max-width: 428px; height: 54px; margin: 0 auto; border-radius: 12px; font: 700 18px Arial, Helvetica, sans-serif; cursor: pointer; }
+body.con-guia { overflow: hidden; }
+.b-guia { border: 0; background: none; padding: 8px 0 0; color: #85200C; font: 700 14px Arial, Helvetica, sans-serif; text-decoration: underline; cursor: pointer; }
+@media (min-width: 700px) { .guia-dib { width: auto; max-width: 100%; height: calc(100% - 58px); } }
+@media print { .guia, .b-guia { display: none !important; } }

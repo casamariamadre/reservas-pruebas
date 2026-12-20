@@ -52,10 +52,30 @@
     // 2.5.3: si el grupo aún no envió el formulario, puede poner sus personas y quitar comidas
     if (d.editable) ED = { pax: Object.assign({ adultos: 0, ninos: 0, bebes: 0 }, d.editable.pax), quitadas: {} };
     if (ED) (d.editable.quitadas || []).forEach(function (k) { ED.quitadas[k] = true; });
-    pintar();
+    if (guiaVista()) pintar(); else verGuia(function () { recordarGuia(); pintar(); });  // 2.15.0
   }).catch(function (e) {
     mensaje(e.codigo === 'ENLACE' ? 'Enlace no válido' : 'No se pudo abrir', e.message || 'Inténtelo de nuevo más tarde.');
   });
+
+  // ---------------- 2.15.0 (D64) · «¿Qué os toca hacer?»: la infografía, antes del presupuesto y solo la primera vez ----------------
+  // «Entendido» solo pasa de pantalla: no acepta ni firma nada. Se recuerda en el dispositivo, sin guardar el enlace.
+  var CLAVE_GUIA = 'mmp:guiaVista', GUIA_IMG = 'img/que-os-toca-hacer.svg', guiaYa = false;
+  function guiaVista() { try { return guiaYa || !!localStorage.getItem(CLAVE_GUIA); } catch (e) { return guiaYa; } }
+  function recordarGuia() { guiaYa = true; try { localStorage.setItem(CLAVE_GUIA, '1'); } catch (e) {} }
+  if (TOKEN && !guiaVista()) (new Image()).src = GUIA_IMG;  // se va descargando mientras llegan los datos
+  function verGuia(seguir) {
+    var d = document.createElement('div');
+    d.className = 'guia'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', '¿Qué os toca hacer?');
+    d.innerHTML = '<div class="guia-img"><div class="fg-marca"><img src="icons/icon-192.png" alt=""><span>Casa de Espiritualidad<br><b>María Madre</b></span></div><img class="guia-dib" src="' + GUIA_IMG + '" width="600" height="958" alt="¿Qué os toca hacer? Paso 1, ahora: aceptar y confirmar. Revisar el presupuesto, firmar con el dedo y pagar la fianza, si la hay. Paso 2, 15 días antes: informarnos de horarios, personas, comidas, alergias y habitaciones. Al terminar, la liquidación."></div>' +
+      '<div class="guia-pie"><button type="button" class="b-pri">Entendido</button></div>';
+    var hecho = false;
+    function pasar() { if (hecho) return; hecho = true; d.remove(); document.body.classList.remove('con-guia'); if (seguir) seguir(); }
+    d.querySelector('.guia-dib').onerror = pasar;  // si la imagen no llega, se sigue sin ella
+    d.querySelector('button').onclick = pasar;
+    document.body.classList.add('con-guia'); document.body.appendChild(d);
+    d.querySelector('button').focus({ preventScroll: true });
+  }
+  document.addEventListener('click', function (e) { if (e.target.closest('#bGuia')) verGuia(); });
 
   function mensaje(tit, txt, casa) {
     pie.hidden = true;
@@ -462,7 +482,7 @@
     var tieneDatosEnt = !!((p.cargo || '').trim() || (p.entidad || '').trim() || (p.cif || '').trim() || (p.domicilio || '').trim());
     var hayEntPrevia = tieneDatosEnt && !!((p.entidad || '').trim() || (p.cif || '').trim() || (p.domicilio || '').trim());
     vista.innerHTML =
-      '<div><h2>Presupuesto y condiciones</h2><div class="hint">Revíselos. Después marque la casilla y firme con el dedo.</div></div>' +
+      '<div><h2>Presupuesto y condiciones</h2><div class="hint">Revíselos. Después marque la casilla y firme con el dedo.</div><button type="button" class="b-guia" id="bGuia">¿Qué os toca hacer?</button></div>' +
       bloquePago() +
       presupuesto() +
       bloqueSenal(true) +
