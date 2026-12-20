@@ -391,9 +391,6 @@ details.mant[open] summary { margin-bottom: 10px; color: var(--texto); }
 .rel-cab small { display: block; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-size: 12px; font-weight: 400; color: var(--texto-2); margin-top: 2px; }
 @media print {
   body.imprimiendo .rel-filtro { display: none !important; }
-  body.imprimiendo .rel-item { padding: 10px 8px 10px 20px; margin: 0; line-height: 1.45; }
-  body.imprimiendo .rel-item::before { top: 10px; }
-  body.imprimiendo .rel-mes { margin-top: 22px; }
 }
 
 /* v1.3.2: la página no se desplaza; solo el contenido y solo si no cabe */
@@ -938,9 +935,6 @@ h3 { font-size: 0.8125rem; }
 .hoja-switch input:focus-visible + .hoja-switch-ui { outline: 2px solid var(--pri); outline-offset: 2px; }
 .hoja-switch-txt { font-weight: 600; font-size: 0.9375rem; line-height: 1.3; overflow-wrap: anywhere; }
 
-/* Lista de reservas en PDF (oculta en pantalla; sustituye a #relacion al imprimir) */
-.rel-pdf { display: none; }
-
 @media print {
   @page { size: A4; margin: 14mm; }
 
@@ -986,93 +980,15 @@ h3 { font-size: 0.8125rem; }
   .hoja-doc:not(.hf-doc) .hd-fin,
   .hoja-doc:not(.hf-doc) .ct-firmas { break-inside: avoid; }
 
-  /* Impresión de la lista de reservas (PDF 5: fichas rápidas) */
-  body.imprimiendo .barra, body.imprimiendo .menu, body.imprimiendo .aviso,
-  body.imprimiendo .segmento, body.imprimiendo .rel-filtro, body.imprimiendo #relacion,
+  /* 2.14.3: la lista de reservas se imprime con el mismo formato que se ve en pantalla (#relacion) */
   body[data-vista="reservas"] .barra, body[data-vista="reservas"] .menu, body[data-vista="reservas"] .aviso,
-  body[data-vista="reservas"] #lFiltro, body[data-vista="reservas"] .rel-filtro { display: none !important; }
+  body[data-vista="reservas"] #lFiltro, body[data-vista="reservas"] .rel-filtro,
+  body.imprimiendo #vista > :not(#relacion) { display: none !important; }
   body[data-vista="reservas"] #app { display: block !important; height: auto !important; }
   body[data-vista="reservas"] main { overflow: visible !important; padding: 0 !important; }
-  body[data-vista="reservas"] #relacion:has(+ #relacionPdf) { display: none !important; }
-  body.imprimiendo #relacionPdf,
-  body[data-vista="reservas"] #relacionPdf { display: block !important; color: #1a1a1a; font-size: 11pt; line-height: 1.38; }
-
-  .rp-cab {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-end;
-    gap: 16px;
-    border-bottom: 2.5px solid #85200C;
-    padding-bottom: 8px;
-    margin-bottom: 10px;
-  }
-  .rp-tit { font-family: Georgia, "Times New Roman", serif; font-size: 17pt; font-weight: 700; color: #85200C; }
-  .rp-meta { text-align: right; font-size: 10pt; color: #444; line-height: 1.35; }
-  .rp-mes {
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: 13pt;
-    font-weight: 700;
-    color: #85200C;
-    text-transform: uppercase;
-    letter-spacing: .03em;
-    margin: 14px 0 6px;
-    padding-bottom: 2px;
-    border-bottom: 1px solid #ddd5cc;
-    break-after: avoid;
-  }
-  .rp-mes small { font-size: 10pt; color: #666; font-weight: 400; }
-  .rp-ficha {
-    border: 1px solid #d8d0c8;
-    border-left: 5px solid #1E5A37;
-    border-radius: 6px;
-    padding: 8px 11px;
-    margin-bottom: 8px;
-    background: #fff;
-    break-inside: avoid;
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
-  }
-  .rp-ficha.rp-conf { border-left-color: #1E5A37; }
-  .rp-ficha.rp-prov { border-left-color: #B9770E; }
-  .rp-ficha.rp-bloq { border-left-color: #6B7280; padding: 6px 11px; background: #F7F7F8; }
-  .rp-bloq-linea { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 11pt; }
-  .rp-bloq-linea b { font-family: Georgia, "Times New Roman", serif; }
-  .rp-bloq-linea span { font-size: 10pt; color: #4B5563; font-weight: 600; }
-  .rp-ficha-cab {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 12px;
-    border-bottom: 1px solid #ece6e0;
-    padding-bottom: 4px;
-    margin-bottom: 6px;
-  }
-  .rp-ficha-tit { font-family: Georgia, "Times New Roman", serif; font-size: 12pt; font-weight: 700; color: #1a1a1a; }
-  .rp-ficha-est { font-size: 10pt; color: #333; white-space: nowrap; }
-  .rp-ficha.rp-conf .rp-ficha-est b { color: #1E5A37; }
-  .rp-ficha.rp-prov .rp-ficha-est b { color: #9A5B00; }
-  .rp-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 5px 12px;
-    margin-bottom: 5px;
-    font-size: 10.5pt;
-  }
-  .rp-grid > div { min-width: 0; overflow-wrap: anywhere; }
-  .rp-grid small { display: block; font-size: 10pt; color: #666; font-weight: 600; }
-  .rp-linea { font-size: 10.5pt; margin-top: 3px; overflow-wrap: anywhere; }
-  .rp-falta { border-top: 1px dotted #e2dad2; padding-top: 3px; margin-top: 4px; }
-  .rp-rojo { color: #B42318; font-weight: 700; }
-  .rp-ocre { color: #9A5B00; font-weight: 600; }
-  .rp-vacio { font-size: 11pt; color: #555; padding: 12px 0; }
-  .rp-pie {
-    margin-top: 12px;
-    padding-top: 6px;
-    border-top: 1px solid #ddd5cc;
-    font-size: 10pt;
-    color: #555;
-    text-align: center;
-  }
+  #relacion { border: 0; border-radius: 0; box-shadow: none; padding: 0; margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #relacion .rel-item { break-inside: avoid; }
+  #relacion .rel-cab, #relacion .rel-mes { break-after: avoid; }
 }
 
 /* ===================== v2.5.7 · D33: una sola ventana activa ===================== */
@@ -1658,6 +1574,9 @@ button.aviso-arch { display: block; width: 100%; text-align: left; border: 0; fo
 /* 2.14.0: lista «Con algo pendiente» */
 .rel-pend { margin-top: 8px; }
 .rel-mot { font-size: 13px; font-weight: 700; color: #8A5200; overflow-wrap: anywhere; }
-@media print { .rp-mot { color: #8A5200; font-weight: 600; } }
+/* 2.14.3: letra pequeña de la lista, 10 pt como mínimo (13,4 px): es la misma en pantalla y en papel */
+#relacion .rel-cab small, #relacion .rel-mes small, #relacion .rel-det, #relacion .rel-obs, #relacion .rel-mot,
+#relacion .r-tipo, #relacion .r-prov, #relacion .r-canc { font-size: 13.4px; }
+#relacion .rel-det, #relacion .rel-obs { overflow-wrap: anywhere; }
 
 @media print { .pastilla { display: none !important; } }

@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.14.2'; // 2.14.2
-  var VERSION_FECHA = '19/12/2026'; // 2.14.0
+  var VERSION = '2.14.3'; // 2.14.3
+  var VERSION_FECHA = '20/12/2026'; // 2.14.3
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -678,7 +678,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if ($('#rDesde')) $('#rDesde').onchange = function () { S.relDesde = this.value; pintarReservas(); };
     if ($('#rHasta')) $('#rHasta').onchange = function () { S.relHasta = this.value; pintarReservas(); };
     if ($('#fTodos')) $('#fTodos').onchange = function () { S.findesTodos = this.checked; pintarReservas(); };
-    if ($('#rPdf')) $('#rPdf').onclick = function () { imprimirDoc('imprimiendo', (S.relPend ? tituloRelacion() : 'Reservas') + ' · Casa María Madre'); };
+    if ($('#rPdf')) $('#rPdf').onclick = function () { imprimirDoc('imprimiendo', tituloRelacion() + ' · Casa María Madre'); };
     if ($('#rCopiar')) $('#rCopiar').onclick = function () { if (S.relPend) avisarCopia(copiarReservas()); else pedirCopia(); };  // 2.14.0: con «Con algo pendiente» se copia justo lo que se ve
     $$('.findes [data-f]').forEach(function (b) { b.onclick = function () { ir('nueva?fecha=' + b.dataset.f + '&salida=' + b.dataset.s); }; });
     $$('.rel-item[data-id]').forEach(function (b) { b.onclick = function () { ir('reserva/' + encodeURIComponent(b.dataset.id)); }; });
@@ -767,7 +767,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   }
   function tituloRelacion() { return S.relPend ? 'Reservas con algo pendiente' : 'Lista de reservas'; }
 
-  /** Relación cronológica con el formato habitual de la casa, mejorado. */
+  /** Relación cronológica con el formato habitual de la casa, mejorado. 2.14.3: la misma lista (#relacion) es la que se imprime; no hay otro diseño para el PDF. */
   function datosRelacion(d1, d2) {
     var rango = S.relModo === 'rango';
     // «Próximas y en curso»: las que aún no han terminado (salida hoy o después). «Entre fechas» permite ver las pasadas.
@@ -788,6 +788,22 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     });
     return grupos;
   }
+  /** 2.14.3: horas, noches, habitaciones y alergias de cada reserva (solo lo que consta). Sale igual en pantalla, en el PDF y al copiar. */
+  function estanciaRelacion(r) {
+    if (tipo(r) === 'Bloqueo') return '';
+    var P = [], aloj = tipo(r) === 'Alojamiento', nHabs = (r.asignaciones || []).length;
+    if (r.horaConfirmada === 'No') P.push('Hora por confirmar');
+    else {
+      if (hE(r)) P.push('Entrada ' + hE(r));
+      if (hS(r)) P.push('Salida ' + hS(r));
+    }
+    if (aloj && noches(r) > 0) P.push(noches(r) + (noches(r) === 1 ? ' noche' : ' noches'));
+    if (aloj && nHabs) P.push(nHabs + ' hab.');
+    var fDat = r.formulario && r.formulario.datos;
+    var aler = (r.alergias && r.alergias.length) ? r.alergias : ((fDat && fDat.alergias) || []);
+    if (!r.archivado && aler.length) P.push(aler.length + ' con alergias');
+    return P.map(esc).join(' · ');
+  }
   function lineaRelacion(r) {
     var partes = [];
     if (tipo(r) !== 'Bloqueo') {
@@ -800,75 +816,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
                  (r.estado === 'Provisional' && tipo(r) !== 'Bloqueo') ? ' <span class="r-prov">PROVISIONAL</span>' : '';
     var tipoTxt = tipo(r) === 'Día / sala' ? ' <span class="r-tipo">(sin alojamiento)</span>' : '';
     return { dias: rangoDias(r), titulo: esc(r.grupo), negrita: tipo(r) === 'Bloqueo', estado: estado, tipo: tipoTxt,
-             detalle: partes.join(' · '), motivos: S.relPend ? motivosPendientes(r).map(esc).join(' · ') : '', obs: r.observaciones ? esc(r.observaciones) : '', cancelada: r.estado === 'Cancelada', id: r.id };
-  }
-  function htmlRelacionPdf(grupos) {
-    var activos = (grupos || []).map(function (g) {
-      return { k: g.k, mes: g.mes, anio: g.anio, cierre: g.cierre, items: g.items.filter(function (r) { return r.estado !== 'Cancelada'; }) };
-    }).filter(function (g) { return g.items.length > 0; });
-    var cuerpo = activos.map(function (g) {
-      var numMes = +g.k.slice(5, 7);
-      var fichas = g.items.map(function (r) {
-        if (tipo(r) === 'Bloqueo') {
-          return '<div class="rp-ficha rp-bloq"><div class="rp-bloq-linea"><b>' + esc(rangoDias(r)) + ' · ' + esc((r.grupo || 'DESCANSO').toUpperCase()) + '</b><span>Bloqueo</span></div></div>';
-        }
-        var aloj = tipo(r) === 'Alojamiento', prov = r.estado === 'Provisional';
-        var estTxt = prov ? 'Provisional' : 'Confirmada';
-        var fzTxt = r.pagaFianza === 'No' ? 'sin fianza' : (senalPagada(r).pagada ? 'con fianza pagada' : 'con fianza');
-        var txtP = textoPersonas(r);
-        var sinNum = !(Number(r.personas) > 0) && /^0\b/.test(txtP);
-        var persHtml = sinNum ? '<b class="rp-rojo">0 (falta el número)</b>' : esc(txtP);
-        var nHabs = (r.asignaciones || []).length;
-        var habsHtml = !aloj ? '—' : (nHabs ? (nHabs + ' hab. · ' + pernoctan(r) + ' pernoctan') : '<span class="rp-ocre">sin reparto</span>');
-        var fDat = r.formulario && r.formulario.datos;
-        var aler = (r.alergias && r.alergias.length) ? r.alergias : ((fDat && fDat.alergias) || []);
-        var alerHtml = r.archivado ? 'archivadas' : aler.length ? (aler.length + (aler.length === 1 ? ' persona' : ' personas')) : '—';
-        var respHtml = String(r.responsable || '').trim() ? esc(r.responsable) : '<span class="rp-ocre">falta</span>';
-        var telHtml = String(r.telefono || '').trim() ? esc(r.telefono) : '<span class="rp-ocre">falta</span>';
-        var mailHtml = String(r.email || '').trim() ? esc(r.email) : '<span class="rp-ocre">falta</span>';
-
-        var sv = r.servicios || [], totSv = { Desayuno: 0, Comida: 0, Cena: 0 }, salasMap = {};
-        sv.forEach(function (x) {
-          if (totSv[x.servicio] != null) totSv[x.servicio] += (x.adultos || 0) + (x.ninos || 0) + (x.bebes || 0);
-          else if (SALAS.indexOf(x.servicio) >= 0) salasMap[x.servicio] = (salasMap[x.servicio] || 0) + 1;
-        });
-        var salasTxt = SALAS.filter(function (s) { return salasMap[s]; }).map(function (s) { return s + ' (' + salasMap[s] + ' d.)'; }).join(', ');
-        var comidasTxt = sv.length
-          ? (totSv.Desayuno + ' desayunos · ' + totSv.Comida + ' comidas · ' + totSv.Cena + ' cenas · Salas: ' + (salasTxt ? esc(salasTxt) : '—'))
-          : '—';
-
-        var pend = pasosReserva(r).filter(function (p) { return p.e !== 'ok'; });
-        var motTxt = S.relPend ? motivosPendientes(r).map(esc).join(' · ') : '';  // 2.14.0
-        var faltaTxt = pend.length ? pend.map(function (p) { return p.t === 'Reserva' ? 'Confirmar la reserva' : esc(p.t); }).join(' · ') : 'Completa';
-
-        return '<div class="rp-ficha ' + (prov ? 'rp-prov' : 'rp-conf') + '">' +
-          '<div class="rp-ficha-cab"><div class="rp-ficha-tit">' + esc(rangoDias(r)) + ' · ' + esc((r.grupo || '').toUpperCase()) + '</div>' +
-          '<div class="rp-ficha-est"><b>' + estTxt + '</b> · ' + fzTxt + '</div></div>' +
-          '<div class="rp-grid">' +
-            '<div><small>Entrada</small>' + esc(diaCorto(r.entrada) + (hE(r) ? ' · ' + hE(r) : '')) + '</div>' +
-            '<div><small>Salida</small>' + esc(diaCorto(r.salida) + (hS(r) ? ' · ' + hS(r) : '')) + '</div>' +
-            '<div><small>Tipo y noches</small>' + (aloj ? ('Alojamiento · ' + noches(r) + (noches(r) === 1 ? ' noche' : ' noches')) : 'Día / sala') + '</div>' +
-            '<div><small>Personas</small>' + persHtml + '</div>' +
-            '<div><small>Habitaciones</small>' + habsHtml + '</div>' +
-            '<div><small>Alergias</small>' + alerHtml + '</div>' +
-            '<div><small>Responsable</small>' + respHtml + '</div>' +
-            '<div><small>Tel.</small>' + telHtml + '</div>' +
-            '<div><small>Correo</small>' + mailHtml + '</div>' +
-          '</div>' +
-          '<div class="rp-linea"><b>Comidas:</b> ' + comidasTxt + '</div>' +
-          (String(r.observaciones || '').trim() ? '<div class="rp-linea"><b>Notas:</b> ' + esc(String(r.observaciones).trim()) + '</div>' : '') +
-          (motTxt ? '<div class="rp-linea rp-falta rp-mot"><b>Pendiente:</b> ' + motTxt + '</div>'
-            : '<div class="rp-linea rp-falta"><b>Falta:</b> ' + faltaTxt + '</div>') +
-          '</div>';
-      }).join('');
-      return '<div class="rp-bloque-mes"><h3 class="rp-mes">' + (g.cierre ? '' : numMes + '. ') + esc(g.mes) + ' <small>' + esc(g.anio) + '</small></h3>' + fichas + '</div>';
-    }).join('');
-    return '<div id="relacionPdf" class="rel-pdf">' +
-      '<div class="rp-cab"><div class="rp-tit">' + (S.relPend ? tituloRelacion() : 'Reservas') + ' · Casa María Madre</div>' +
-      '<div class="rp-meta"><div>' + esc(textoRango()) + '</div><div>impresa ' + legible(hoyTxt()) + '</div></div></div>' +
-      (cuerpo || '<p class="rp-vacio">' + (S.relPend ? 'Ninguna reserva próxima o en curso con algo pendiente.' : 'No hay reservas en este periodo.') + '</p>') +
-      '<div class="rp-pie">Una ficha rápida por reserva · color a la izquierda: verde confirmada, ocre provisional, gris bloqueo.</div>' +
-      '</div>';
+             detalle: partes.join(' · '), estancia: estanciaRelacion(r), motivos: S.relPend ? motivosPendientes(r).map(esc).join(' · ') : '', obs: r.observaciones ? esc(r.observaciones) : '', cancelada: r.estado === 'Cancelada', id: r.id };
   }
   function htmlRelacion() {
     var grupos = datosRelacion();
@@ -878,6 +826,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         return '<button class="rel-item' + (l.cancelada ? ' rel-cancelada' : '') + '" data-id="' + esc(l.id) + '">' +
           '<span class="rel-dias">' + l.dias + ':</span> <span class="rel-tit' + (l.negrita ? ' negrita' : '') + '">' + l.titulo + '</span>' + l.tipo + l.estado +
           (l.detalle ? '<br><span class="rel-det">' + l.detalle + '</span>' : '') +
+          (l.estancia ? '<br><span class="rel-det">' + l.estancia + '</span>' : '') +
           (l.motivos ? '<br><span class="rel-mot">⚠ ' + l.motivos + '</span>' : '') +
           (l.obs ? '<br><span class="rel-obs">' + l.obs + '</span>' : '') + '</button>';
       }).join('');
@@ -895,8 +844,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<button data-p="1" class="' + (S.relPend ? 'activo' : '') + '">Con algo pendiente (' + nPend + ')</button></div>' +
       '<div class="fila-btns" style="margin-top:6px"><button class="btn sec" id="rPdf">PDF / Imprimir</button><button class="btn sec" id="rCopiar">Copiar reservas</button></div></div>' +
       '<div class="tarjeta" id="relacion"><div class="rel-cab">' + tituloRelacion() + ' · ' + esc(C.NOMBRE_CASA || '') + '<small>' + esc(textoRango()) + '</small></div>' +
-      (cuerpo || '<div class="vacio">' + (S.relPend ? 'Ninguna reserva próxima o en curso con algo pendiente.' : 'No hay reservas.') + '</div>') + '</div>' +
-      htmlRelacionPdf(grupos);
+      (cuerpo || '<div class="vacio">' + (S.relPend ? 'Ninguna reserva próxima o en curso con algo pendiente.' : 'No hay reservas.') + '</div>') + '</div>';
   }
   function textoRango() {
     if (S.relModo !== 'rango') return 'Próximas y en curso (desde el ' + legible(hoyTxt()) + ')';
@@ -946,10 +894,10 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         html += '<p style="' + st.p + '"><span' + (l.cancelada ? ' style="text-decoration:line-through;color:#999"' : '') + '>&#9632; <b>' + l.dias + ':</b> ' +
           (l.negrita ? '<b>' + l.titulo + '</b>' : l.titulo) + (tipo(r) === 'Día / sala' ? ' (sin alojamiento)' : '') + '</span>' +
           (est ? ' <b style="font-size:8.5pt;color:' + (est === 'CANCELADA' ? '#B42318' : '#B7791F') + '">' + est + '</b>' : '') +
-          (det ? '<br><span style="' + st.d + '">' + det + '</span>' : '') + (l.motivos ? '<br><b style="font-size:10pt;color:#9A5B00">Pendiente: ' + l.motivos + '</b>' : '') + (l.obs ? '<br><span style="' + st.o + '">' + l.obs + '</span>' : '') + '</p>';
+          (det ? '<br><span style="' + st.d + '">' + det + '</span>' : '') + (l.estancia ? '<br><span style="' + st.d + '">' + l.estancia + '</span>' : '') + (l.motivos ? '<br><b style="font-size:10pt;color:#9A5B00">Pendiente: ' + l.motivos + '</b>' : '') + (l.obs ? '<br><span style="' + st.o + '">' + l.obs + '</span>' : '') + '</p>';
         var plano = function (h) { var x = document.createElement('div'); x.innerHTML = h; return x.textContent; };
         txt += '■ ' + l.dias + ': ' + plano(l.titulo) + (tipo(r) === 'Día / sala' ? ' (sin alojamiento)' : '') + (est ? ' · ' + est : '') + '\n' +
-          (det ? '   ' + plano(det) + '\n' : '') + (l.motivos ? '   PENDIENTE: ' + plano(l.motivos) + '\n' : '') + (l.obs ? '   ' + plano(l.obs) + '\n' : '');
+          (det ? '   ' + plano(det) + '\n' : '') + (l.estancia ? '   ' + plano(l.estancia) + '\n' : '') + (l.motivos ? '   PENDIENTE: ' + plano(l.motivos) + '\n' : '') + (l.obs ? '   ' + plano(l.obs) + '\n' : '');
       });
     });
     html += '</div>';
