@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.16.0'; // 2.16.0
-  var VERSION_FECHA = '20/12/2026'; // 2.16.0
+  var VERSION = '2.17.0'; // 2.17.0
+  var VERSION_FECHA = '20/12/2026'; // 2.17.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -1119,7 +1119,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       marcas: [verPre].concat(firmado ? [verAct] : []).concat(papel.enviado ? [{ txt: 'Deshacer: papel', tipo: 'contrato_papel_no' }] : []),  // 2.8.0: sin «Firmado en papel» (solo se leen las marcas antiguas)
       espera: esperaFirma,
       sig: !firmado && !esperaFirma ? 'Enviar el presupuesto y las condiciones' : '' });
-    // 3. Fianza (2.5.0: solo si el grupo la paga; con ella pagada, la reserva queda confirmada)
+    // 3. Fianza (2.5.0: solo si el grupo la paga; 2.17.0: pagarla ya no confirma la reserva)
     var sinFz = r.pagaFianza === 'No';
     var fz = senalPagada(r), tieneComp = !!(fi && fi.comprobante);
     var fechaFirma = (fi && fi.firmadoEl) || (papel.enviado && papel.b ? papel.b.fecha : '');
@@ -1252,11 +1252,31 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       .then(function (d) { cargando(false); compartirEnlace(reserva(r.id) || r, d.enlace); })
       .catch(function (e) { cargando(false); toast(e.message, true); });
   }
+  /** 2.17.0: antes de enviar un presupuesto se ve qué precio se aplica. Resuelve true para seguir. */
+  function revisarPrecio(r) {
+    if (tipo(r) !== 'Alojamiento') return Promise.resolve(true);
+    return new Promise(function (ok) {
+      var pc = precioCerrado(r), h = calcularHoja(r), ninos = (r.servicios || []).some(function (x) { return x.servicio === 'Noche' && x.ninos > 0; });
+      modal('<p><b>Revisa el precio antes de enviar</b></p><div class="dato"><span>Precio</span><span><b>' + (pc ? 'Cerrado' : 'Precios generales') + '</b></span></div>' +
+        (pc ? '<div class="dato"><span>Por adulto y noche</span><span>' + (pc.a == null ? 'sin indicar' : euros(pc.a)) + '</span></div>' + (ninos || pc.n != null ? '<div class="dato"><span>Por niño y noche</span><span>' + (pc.n == null ? 'sin indicar' : euros(pc.n)) + '</span></div>' : '')
+          : '<p class="sub" style="margin:6px 0 0">Esta reserva no tiene precio cerrado.</p>') +
+        '<div class="dato"><span>Total del presupuesto</span><span><b>' + (h.total > 0 ? euros(h.total) : 'sin importe todavía') + '</b></span></div>' +
+        (pc && (pc.a == null || (ninos && pc.n == null)) ? '<div class="aviso-suave">Falta un precio por persona y noche: revísalo antes de enviar.</div>' : '') +
+        '<div class="fila-btns" style="margin-top:12px"><button class="btn borde" data-r="0">Cambiar</button><button class="btn" data-r="1">Continuar</button></div>', function (e, cerrar) {
+        var b = e.target.closest('[data-r]'); if (!b) return;
+        cerrar();
+        if (b.dataset.r === '1') return ok(true);
+        ok(false);
+        ir('servicios/' + encodeURIComponent(r.id) + '?desde=gestionar&ap=condiciones');
+        setTimeout(function () { if ($('#pcA')) { $('#pcA').scrollIntoView({ block: 'center' }); $('#pcA').focus(); } }, 300);
+      });
+    });
+  }
   function enviarContrato(r) {
     if (S.sinConexion) return toast('Sin conexión.', true);
     var h = calcularHoja(r);
     // 2.5.1: sin importe se envían igual (el presupuesto llega un mes antes). 2.5.2: si no hay servicios y sí personas, se calculan antes
-    var seguir = asegurarServicios(r).then(function (r2) { h = calcularHoja(r2); return true; }, function () { return true; });
+    var seguir = asegurarServicios(r).then(function (r2) { h = calcularHoja(r2); return revisarPrecio(r2); }, function () { return revisarPrecio(r); });  // 2.17.0
     seguir.then(function (ok) {
       if (!ok) return;
       cargando(true);
@@ -1279,7 +1299,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function enviarPresupuestoActualizado(r) {
     if (S.sinConexion) return toast('Sin conexión.', true);
     var h = calcularHoja(r);
-    var seguir = h.total > 0 ? Promise.resolve(true)
+    var seguir = h.total > 0 ? revisarPrecio(r)  // 2.17.0
       : confirmar('La hoja de estancia de esta reserva no tiene importe (no hay servicios). ¿Enviar el presupuesto actualizado igualmente?', 'Enviar igualmente');
     seguir.then(function (ok) {
       if (!ok) return;
@@ -1408,7 +1428,6 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         function nota(accion, detalle) { x.bitacora = [{ fecha: f, gestor: S.gestor, accion: accion, detalle: detalle }].concat(x.bitacora || []); }
         nota(MARCAS[tipoNota], texto || x.grupo);
         if (tipoNota === 'reserva_confirmada') x.estado = 'Confirmada';
-        if (tipoNota === 'fianza_pagada' && x.estado === 'Provisional') { x.estado = 'Confirmada'; nota('Reserva confirmada', x.grupo); }
         if (tipoNota === 'liquidacion_no') x.liquidada = false;
       }, function () { return DB.anotar(r.id, tipoNota, texto); }, 'Anotación');
       return tipoNota === 'liquidacion_no' ? pintar() : repintarSiToca(r.id);
@@ -1438,6 +1457,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (a === 'Formulario aplicado') { var mf = (b.detalle || '').match(/ · \d+ hab\. propuestas/); return 'Formulario aplicado a la reserva' + (mf ? mf[0] : ''); }
     if (a === 'Aviso provisional') return 'Aviso de provisional enviado a la casa';
     if (a === 'Aviso señal') return 'Aviso de fianza pendiente enviado a la casa';
+    if (a === 'Aviso habitaciones') return 'Aviso de habitaciones sin repartir enviado a la casa';
     if (a === 'Aviso formulario') return 'Aviso para enviar el formulario enviado a la casa';
     if (a === 'Comprobante de señal') return 'Comprobante de la fianza recibido (' + b.detalle + ')';
     if (a === 'Comprobante de pago recibido') return 'Comprobante de pago recibido' + (b.detalle ? ' (' + b.detalle + ')' : '');
@@ -1638,7 +1658,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var condResumen = iCond >= 0 ? pasos[iCond].txt + (iSen >= 0 ? ' · Fianza ' + pasos[iSen].txt.toLowerCase() : (r.pagaFianza === 'No' ? ' · Sin fianza' : '')) : '';
     var condCuerpo = iCond >= 0 ? (
       '<p class="sub" style="margin:0"><b>Firma:</b> ' + esc(pasos[iCond].txt) + (pasos[iCond].cq ? ' · <small>' + esc(pasos[iCond].cq) + '</small>' : '') + '</p>' +
-      '<p class="sub" style="margin:6px 0 0;font-size:13px">El grupo recibe un enlace para ver el presupuesto, aceptar las condiciones y firmar. ' + (r.pagaFianza === 'No' ? 'Este grupo no paga fianza: cuando firme, confirma tú la reserva.' : 'El pago de la fianza confirma la reserva.') + '</p>' +
+      '<p class="sub" style="margin:6px 0 0;font-size:13px">El grupo recibe un enlace para ver el presupuesto, aceptar las condiciones y firmar. ' + (r.pagaFianza === 'No' ? 'Este grupo no paga fianza: cuando firme, confirma tú la reserva.' : 'Cuando veas pagada la fianza, márcala y confirma tú la reserva.') + '</p>' +
       botonesPaso(pasos[iCond], iCond) +
       lineaAp(iSen, 'Fianza')
     ) : '';
@@ -1748,15 +1768,18 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     f.tipo = f.tipo || 'Alojamiento';
     var asig = {}; (f.asignaciones || []).forEach(function (a) { asig[a.habitacion] = a.personas; });
     var habs = habitaciones().slice().sort(function (a, b) { return a.numero - b.numero; });
-    var estado = f.estado === 'Confirmada' ? 'Confirmada' : 'Provisional';
-    var porConfirmar = !!(r && q.confirmar && r.estado === 'Provisional');
-    if (porConfirmar) estado = 'Confirmada';
+    // 2.17.0: se confirma solo con «Confirmar la reserva». Aquí, una ya confirmada se puede devolver a provisional.
+    var yaConf = !!r && r.estado === 'Confirmada' && tipo(r) !== 'Bloqueo';
+    var estado = yaConf && f.estado === 'Confirmada' ? 'Confirmada' : 'Provisional';
+    // 2.17.0: precio cerrado desde el alta (después se cambia en «Servicios y datos»)
+    var precioCerr = f.precioCerrado === 'Sí' ? 'Sí' : 'No';
     var tipoSel = TIPOS.indexOf(f.tipo) >= 0 ? f.tipo : 'Alojamiento';
     var pagaFianza = f.pagaFianza === 'No' ? 'No' : 'Sí';  // 2.5.0: fianza opcional
     // 2.7.0: «¿Necesitan comidas?» en Día / sala nuevo y hora por confirmar
     var comidas = f.comidas === 'Sí' || f.comidas === 'No' ? f.comidas : 'Sí';
     var defE = aj.horaEntrada || '18:00', defS = aj.horaSalida || '16:00';
     function nuevoDia() { return tipoSel === 'Día / sala' && !(r && tipo(r) === 'Día / sala' && !r.comidas); }
+    function conPrecio() { return !r && tipoSel === 'Alojamiento'; }  // 2.17.0
     function verHoras() { return !!r || tipoSel !== 'Alojamiento'; }  // Día / sala: el gestor pone una hora (con comidas, aproximada: la confirma el grupo)
 
     function huellaForm(d, asigMap) {
@@ -1764,14 +1787,13 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var est = t === 'Bloqueo' ? 'Confirmada' : (d.estado === 'Confirmada' ? 'Confirmada' : 'Provisional');
       var as = t !== 'Alojamiento' ? [] : Object.keys(asigMap).filter(function (k) { return asigMap[k] > 0; }).sort(function (a, b) { return +a - +b; }).map(function (k) { return +k + ':' + asigMap[k]; });
       return JSON.stringify([t, String(d.grupo || '').trim(), String(d.responsable || '').trim(), formatoTel(d.telefono), String(d.email || '').trim(),
-        d.entrada || '', d.horaEntrada || '12:00', d.salida || '', d.horaSalida || '16:00', est, String(d.observaciones || '').trim(), String(d.personas || ''), as.join(','), d.pagaFianza === 'No' ? 'No' : 'Sí', d.comidas || '']);
+        d.entrada || '', d.horaEntrada || '12:00', d.salida || '', d.horaSalida || '16:00', est, String(d.observaciones || '').trim(), String(d.personas || ''), as.join(','), d.pagaFianza === 'No' ? 'No' : 'Sí', d.comidas || '', d.precioCerrado === 'Sí' ? [d.precioAdulto || '', d.precioNino || ''] : '']);
     }
     var asigBase = {}; (fBase.asignaciones || []).forEach(function (a) { asigBase[a.habitacion] = a.personas; });
     var huellaBase = huellaForm(fBase, asigBase);
 
     vista.innerHTML = '<div id="fForm">' + botonVolver() +
       (recuperado ? '<div class="aviso-suave">Se ha recuperado lo que estabas escribiendo. <button class="enlace" id="fDescartar">Descartar</button></div>' : '') +
-      (porConfirmar ? '<div class="aviso-suave">Marcada como <b>Confirmada</b>. Completa los datos que falten y pulsa <b>Guardar</b> (si no guardas, sigue provisional).</div>' : '') +
       '<div class="tarjeta"><h2>Tipo</h2><div class="segmento tres" id="fTipo">' +
       TIPOS.map(function (t) { return '<button type="button" data-t="' + t + '">' + (t === 'Bloqueo' ? 'Bloqueo / descanso' : t) + '</button>'; }).join('') + '</div>' +
       '<p class="sub" id="fTipoAyuda" style="margin:8px 0 0"></p></div>' +
@@ -1789,8 +1811,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<label class="campo" id="fHSalL"><span>Hora</span><input class="entrada" id="fHSal" type="time" value="' + esc(f.horaSalida) + '"></label></div>' +
       '<p class="sub" id="fHoraNota" style="margin:2px 0 6px" hidden></p>' +
       '<p class="error-txt" id="fFechasErr"></p><div class="aviso-suave" id="fSolapes" hidden></div>' +
-      '<div id="fEstadoBloque"><label class="campo"><span>Estado</span></label><div class="segmento estado" id="fEstado"><button type="button" data-e="Provisional" class="b-prov">Provisional</button><button type="button" data-e="Confirmada" class="b-conf">Confirmada</button></div></div>' +
+      '<div id="fEstadoBloque"><label class="campo"><span>Estado</span></label><div class="segmento estado" id="fEstado"><button type="button" data-e="Provisional" class="b-prov">Provisional</button><button type="button" data-e="Confirmada" class="b-conf">Confirmada</button></div></div><p class="sub" id="fEstadoNota" style="margin:6px 0 0">La reserva queda <b>provisional</b>. La confirmas tú después, con «Confirmar la reserva».</p>' +
       '<div id="fFianzaBloque" style="margin-top:12px"><label class="campo"><span>¿Paga fianza?</span></label><div class="segmento" id="fFianza"><button type="button" data-f="Sí">Sí, paga fianza</button><button type="button" data-f="No">No paga</button></div><p class="sub" id="fFianzaAyuda" style="margin:6px 0 0"></p></div>' +
+      (r ? '' : '<div id="fPrecioBloque" style="margin-top:12px"><label class="campo"><span>¿Precio cerrado?</span></label><div class="segmento" id="fPrecio"><button type="button" data-v="No">No</button><button type="button" data-v="Sí">Sí</button></div><p class="sub" id="fPrecioAyuda" style="margin:6px 0 0"></p>' +
+        '<div class="dos" id="fPrecioImp" style="margin-top:8px" hidden><label class="campo"><span>Por adulto y noche (€) *</span><input class="entrada" id="fPcA" inputmode="decimal" maxlength="12" value="' + esc(f.precioAdulto || '') + '"></label>' +
+        '<label class="campo"><span>Por niño y noche (€)</span><input class="entrada" id="fPcN" inputmode="decimal" maxlength="12" placeholder="Si hay niños" value="' + esc(f.precioNino || '') + '"></label></div></div>') +
       '<div id="fComidasBloque" style="margin-top:12px"><label class="campo"><span>¿Necesitan comidas?</span></label><div class="segmento" id="fComidas"><button type="button" data-c="No">No</button><button type="button" data-c="Sí">Sí</button></div><p class="sub" id="fComidasAyuda" style="margin:6px 0 0"></p></div>' +
       '<label class="campo" id="fPersBloque" style="margin-top:12px"><span>Personas (total del grupo)</span><input class="entrada" id="fPers" type="number" inputmode="numeric" min="0" value="' + esc(f.personas || '') + '" placeholder="Si se deja vacío, se cuentan las de las habitaciones"></label>' +
       '<label class="campo" style="margin-top:12px"><span>Observaciones</span><textarea class="entrada" id="fObs" maxlength="500" placeholder="Notas, peticiones… (más adelante: alergias y dietas)">' + esc(f.observaciones) + '</textarea></label>' +
@@ -1809,6 +1834,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         estado: tipoSel === 'Bloqueo' ? 'Confirmada' : estado, observaciones: $('#fObs').value.trim(), personas: $('#fPers').value,
         pagaFianza: tipoSel === 'Bloqueo' || nuevoDia() ? 'No' : pagaFianza,
         comidas: nuevoDia() ? comidas : undefined,
+        precioCerrado: conPrecio() ? precioCerr : undefined, precioAdulto: conPrecio() && precioCerr === 'Sí' ? $('#fPcA').value.trim() : undefined, precioNino: conPrecio() && precioCerr === 'Sí' ? $('#fPcN').value.trim() : undefined,  // 2.17.0
         horaConfirmada: horaConfLeer()
       };
     }
@@ -1897,7 +1923,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     function pintaTipo() {
       $$('#fTipo button').forEach(function (b) { b.classList.toggle('activo', b.dataset.t === tipoSel); });
       var bloq = tipoSel === 'Bloqueo';
-      $('#fContacto').hidden = bloq; $('#fEstadoBloque').hidden = bloq;
+      $('#fContacto').hidden = bloq; $('#fEstadoBloque').hidden = bloq || !yaConf; $('#fEstadoNota').hidden = bloq || yaConf;  // 2.17.0
+      if ($('#fPrecioBloque')) $('#fPrecioBloque').hidden = !conPrecio();
       $('#fHabsBloque').hidden = true;  // 2.5.1: el reparto se hace en Gestionar (antes de la llegada); aquí solo las personas
       $('#fPersBloque').hidden = bloq; $('#fFianzaBloque').hidden = bloq || nuevoDia();
       $('#fComidasBloque').hidden = !nuevoDia(); pintaHoras();
@@ -1915,10 +1942,18 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     function pintaFianza() {
       $$('#fFianza button').forEach(function (b) { b.classList.toggle('activo', b.dataset.f === pagaFianza); });
       var imp = cfgNum('contrato.senal');
-      $('#fFianzaAyuda').textContent = pagaFianza === 'No' ? 'No paga fianza: la reserva se confirma cuando el grupo acepta el presupuesto y las condiciones.'
-        : 'Fianza' + (imp ? ' de ' + euros(imp) : '') + ': confirma la reserva al pagarla; se descuenta en la liquidación o se devuelve.';
+      $('#fFianzaAyuda').textContent = pagaFianza === 'No' ? 'No paga fianza: cuando el grupo acepte las condiciones, la confirmas tú.'
+        : 'Fianza' + (imp ? ' de ' + euros(imp) : '') + ': al verla pagada, la marcas y confirmas tú la reserva. Se descuenta en la liquidación o se devuelve.';
     }
     $('#fFianza').onclick = function (e) { var b = e.target.closest('button'); if (b) { pagaFianza = b.dataset.f; pintaFianza(); guardarBorrador(); } };
+    // 2.17.0: precio cerrado
+    function pintaPrecio() {
+      if (!$('#fPrecio')) return;
+      $$('#fPrecio button').forEach(function (b) { b.classList.toggle('activo', b.dataset.v === precioCerr); });
+      $('#fPrecioImp').hidden = precioCerr !== 'Sí';
+      $('#fPrecioAyuda').textContent = precioCerr === 'Sí' ? 'Incluye comidas, alojamiento y salas.' : 'Se aplican los precios generales. Se puede cambiar después en «Servicios y datos».';
+    }
+    if ($('#fPrecio')) $('#fPrecio').onclick = function (e) { var b = e.target.closest('button'); if (b) { precioCerr = b.dataset.v; pintaPrecio(); guardarBorrador(); } };
     // 2.7.0: comidas (Día / sala) y horas visibles o «por confirmar»
     function pintaComidas() {
       $$('#fComidas button').forEach(function (b) { b.classList.toggle('activo', b.dataset.c === comidas); });
@@ -2009,7 +2044,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     };
     ['#fSal', '#fHEnt', '#fHSal'].forEach(function (s) { $(s).onchange = function () { revisarFechas(); guardarBorrador(); }; });
 
-    pintaTipo(); pintaEstado(); pintaFianza(); pintaComidas(); pintaHabs(); revisarContacto();
+    pintaTipo(); pintaEstado(); pintaFianza(); pintaPrecio(); pintaComidas(); pintaHabs(); revisarContacto();
     if (f.entrada) revisarFechas();
 
     $('#fGuardar').onclick = function () {
@@ -2018,6 +2053,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       if (!d.grupo && tipoSel !== 'Bloqueo') { $('#fGrupo').focus(); return toast('Indica el nombre del grupo.', true); }
       if (!d.entrada || !d.salida) return toast('Indica las fechas.', true);
       if (!revisarFechas()) { $('#fEnt').scrollIntoView({ block: 'center' }); return toast($('#fFechasErr').textContent, true); }
+      if (d.precioCerrado === 'Sí') {  // 2.17.0
+        var malo = function (v) { return v && !/^\d+([.,]\d{1,2})?$/.test(v.replace('€', '').trim()); };
+        if (!d.precioAdulto) { $('#fPcA').focus(); return toast('Indica el precio cerrado por adulto y noche, o elige «No».', true); }
+        if (malo(d.precioAdulto) || malo(d.precioNino)) { $('#fPcA').focus(); return toast('El precio cerrado debe ser un número (por ejemplo 95 o 95,50).', true); }
+      }
       var asignaciones = tipoSel !== 'Alojamiento' ? [] : Object.keys(asig).filter(function (k) { return asig[k] > 0; }).map(function (k) { return { habitacion: Number(k), personas: asig[k] }; });
       var faltan = [];
       if (tipoSel !== 'Bloqueo') { if (!d.telefono) faltan.push('teléfono'); if (!d.email) faltan.push('email'); }
