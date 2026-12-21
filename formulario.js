@@ -389,7 +389,7 @@
       '<div class="pre-fila pre-total"><span><b>Total previsto' + (notaEsp ? '*' : '') + '</b></span><b>' + eur(c.total) + '</b></div>' + // 2.7.1
       '<div class="pre-fila"><span>Total por persona' + (pagan !== n ? ' <span class="hint">(entre ' + pagan + ' que pagan)</span>' : '') + '</span><b>' + (pagan ? eur(c.total / pagan) : '—') + '</b></div>' +
       (notaEsp ? '<div class="hint" style="margin-top:4px">' + esc(notaEsp) + '</div>' : '') + // 2.7.1
-      '<div class="hint" style="margin-top:6px">Es una estimación. La Casa le enviará el presupuesto actualizado con estos datos.' + (p.bebes ? ' Los bebés (0 a ' + (aj('edad.gratis_hasta') || 4) + ' años) no pagan.' : '') + '</div></div>'; // 2.7.1
+      '<div class="hint" style="margin-top:6px">Es una estimación. El importe definitivo será el de la liquidación.' + (p.bebes ? ' Los bebés (0 a ' + (aj('edad.gratis_hasta') || 4) + ' años) no pagan.' : '') + '</div></div>'; // 2.7.1
   }
   function paso4() {
     var p = F.personas, c = calculo(), t = c.tot;
@@ -557,20 +557,7 @@
 
   // ---------------- 2.9.0 · Copia del formulario para el grupo (guardar, compartir, imprimir) ----------------
   // Todo se hace en el navegador del grupo, con lo que acaba de enviar (o lo último enviado, al reabrir el enlace).
-  var HTML2PDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
-  var html2pdfCarga = null, copiaN = 0;
-  function cargarHtml2Pdf() {
-    if (window.html2pdf) return Promise.resolve(window.html2pdf);
-    if (html2pdfCarga) return html2pdfCarga;
-    html2pdfCarga = new Promise(function (ok, mal) {
-      var s = document.createElement('script');
-      s.src = HTML2PDF_URL; s.crossOrigin = 'anonymous';
-      s.onload = function () { window.html2pdf ? ok(window.html2pdf) : mal(new Error('No se pudo preparar el PDF.')); };
-      s.onerror = function () { html2pdfCarga = null; s.remove(); mal(new Error('No se pudo cargar el programa de PDF.')); };
-      document.head.appendChild(s);
-    });
-    return html2pdfCarga;
-  }
+  var copiaN = 0;
   function marcaLegible(m) { var x = String(m || '').split(' '); return /^\d{4}-\d{2}-\d{2}$/.test(x[0]) ? legible(x[0]) + (x[1] ? ' · ' + x[1] : '') : ''; }
   function ahoraLegible() { var d = new Date(), z = function (n) { return ('0' + n).slice(-2); }; return z(d.getDate()) + '/' + z(d.getMonth() + 1) + '/' + d.getFullYear() + ' · ' + z(d.getHours()) + ':' + z(d.getMinutes()); }
   function pantallaLimpia() {
@@ -588,7 +575,7 @@
     return '<div class="copia-caja"><div class="card-tit pri">Su copia del formulario</div>' +
       '<div class="copia-btns"><button type="button" id="bPdf" disabled>Guardar PDF</button>' +
       '<button type="button" id="bComp" disabled hidden>Compartir</button>' +
-      '<button type="button" id="bImp">Imprimir</button></div>' +
+      '<button type="button" id="bImp" disabled>Imprimir</button></div>' +
       '<p class="hint" id="copiaEst" role="status">Preparando el PDF…</p></div>';
   }
   /** Al reabrir el enlace: la copia de lo último que se envió, sin tocar lo que se esté corrigiendo. */
@@ -607,9 +594,7 @@
   /** Deja lista la versión para imprimir y prepara el PDF (antes de pulsar: el móvil solo deja compartir al momento del toque). */
   function activarCopia(datos, marca) {
     var n = ++copiaN, html = htmlCopia(datos, marca), archivo = null;
-    var im = document.createElement('div'); im.className = 'imprimir-solo'; im.innerHTML = html; vista.appendChild(im);
-    $('#bImp').onclick = function () { window.print(); };
-    var est = $('#copiaEst'), bP = $('#bPdf'), bC = $('#bComp');
+    var bI = $('#bImp'), est = $('#copiaEst'), bP = $('#bPdf'), bC = $('#bComp');
     function preparar1() {
       est.textContent = 'Preparando el PDF…'; bP.disabled = true; bP.textContent = 'Guardar PDF';
       crearPdfCopia(html).then(function (blob) {
@@ -617,12 +602,13 @@
         archivo = new File([blob], nombreCopia(), { type: 'application/pdf' });
         est.textContent = 'Incluye los datos del grupo: compártanla solo con quien la necesite.';
         bP.disabled = false; bP.onclick = guardar;
+        bI.disabled = false; bI.onclick = function () { window.open(URL.createObjectURL(archivo), '_blank'); };  // 2.21.0: se imprime el mismo PDF
         var puede = false; try { puede = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [archivo] })); } catch (e) {}
         if (puede) { bC.hidden = false; bC.disabled = false; bC.onclick = compartir; }
       }).catch(function (e) {
         console.warn('No se pudo preparar el PDF:', e);
         if (n !== copiaN) return;
-        est.textContent = 'El formulario está enviado, pero no se pudo preparar el PDF. Pueden reintentarlo o usar «Imprimir».';
+        est.textContent = 'El formulario está enviado, pero no se pudo preparar el PDF. Pueden reintentarlo.';
         bP.disabled = false; bP.textContent = 'Reintentar PDF'; bP.onclick = preparar1;
       });
     }
@@ -638,17 +624,14 @@
     }
     preparar1();
   }
-  function crearPdfCopia(html) {
-    return cargarHtml2Pdf().then(function (html2pdf) {
-      var cont = document.createElement('div'); cont.className = 'pdf-copia'; cont.innerHTML = html;
-      return html2pdf().set({
-        margin: [12, 12, 14, 12],
-        image: { type: 'jpeg', quality: 0.92 },
-        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', logging: false, scrollX: 0, scrollY: 0 },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['.cp-junto', 'tr', '.pre-fila'] }
-      }).from(cont).outputPdf('blob');
-    });
+  function crearPdfCopia(html) { return DOCS.pdfBlob(html, 'pdf-copia'); }
+  /** 2.21.0: el importe previsto, con la tabla y el recuadro de la plantilla. */
+  function presupuestoDoc(p, sv, sa, ho) {
+    var antes = F, c;
+    F = { personas: p, servMap: sv, salaSet: sa, horas: { entrada: ho.entrada || INFO.reserva.horaEntrada, salida: ho.salida || INFO.reserva.horaSalida } };
+    try { c = calculo(); if (!totalPersonas()) return ''; } finally { F = antes; }
+    return DOCS.h2('Importe previsto') + DOCS.tabla([['Concepto', 'l'], ['Importe', 'r']], c.lineas.map(function (l) { return [esc(l.txt), l.incluido ? 'incluido' : l.imp == null ? 'a consultar' : eur(l.imp)]; }), ['Total previsto' + (!c.hayEspacios || c.falta ? '*' : ''), eur(c.total)]) +
+      '<div class="nd-nota">' + (!c.hayEspacios ? '* Sin incluir el uso de espacios (salón, salas, capilla, garaje). ' : c.falta ? '* Sin incluir los conceptos «a consultar». ' : '') + 'Es una estimación. El importe definitivo será el de la liquidación.</div>';
   }
   /** Contenido de la copia. El DNI no se escribe, porque la copia se comparte. */
   function htmlCopia(d, marca) {
@@ -677,6 +660,10 @@
       return '<div class="' + (mapa[x] ? 'cp-si' : '') + '"><b>' + x + '</b><span>' + (mapa[x] ? mapa[x] + ' pers.' : '&nbsp;') + '</span></div>';
     }
     var plano = el.length ? '<div class="cp-plano"><div class="cp-fila">' + PLANO_SUP.map(celda).join('') + '</div><div class="cp-pas">PASILLO</div><div class="cp-fila">' + PLANO_INF.map(celda).join('') + '</div></div>' : '';
+    if (d.diseno === 2) return DOCS.formularioNuevo({ grupo: r.grupo, entrada: r.entrada, salida: r.salida, formulario: d, casa: { nombre: aj('casa.nombre'), direccion: aj('casa.direccion'), cp_ciudad: aj('casa.cp_ciudad'), cif: aj('casa.cif'), telefono: aj('casa.telefono'), email: aj('casa.email') } },
+      { estado: ['Copia para el grupo', marca ? 'Enviado el ' + esc(marca) : ''], dni: g.dni ? 'Facilitado a la Casa (no se muestra en esta copia)' : '',  // 2.21.0: plantilla única
+        plano: el.length ? DOCS.plano([PLANO_SUP, PLANO_INF], function (x) { return mapa[x] ? { cls: 'si', txt: mapa[x] + ' pers.' } : { cls: 'no' }; }) : '', presupuesto: presupuestoDoc(p, sv, sa, ho),
+        nota: 'Copia de los datos enviados por el grupo. No es una confirmación de la reserva.' });
     return '<div class="cp"><div class="cp-cab"><img src="icons/icon-192.png" alt=""><div><small>' + esc(aj('casa.nombre') || 'Casa de Espiritualidad María Madre') + '</small><b>Formulario del grupo</b></div>' +
       '<div class="cp-marca">Copia para el grupo' + (marca ? '<br>Enviado: ' + esc(marca) : '') + '</div></div>' +
       '<h2>' + esc(r.grupo) + '</h2>' +
@@ -708,7 +695,7 @@
     var datos = { contacto: F.contacto, grupo: F.grupo, personas: F.personas, servicios: servicios, salas: salas, horas: F.horas,  // 2.7.0
       habitaciones: aloj() ? F.habitaciones : {}, alergias: F.hayAlergias ? F.alergias : [], consentimientos: cs };
     var b = $('#bSig'); b.disabled = true; b.textContent = 'Enviando…';
-    cargarHtml2Pdf().catch(function () {});  // 2.9.0: se adelanta la descarga del programa de PDF
+    datos.diseno = 2; DOCS.cargarPdf().catch(function () {});  // 2.9.0: se adelanta la descarga del programa de PDF
     DB.enviarFormulario(TOKEN, datos).then(function () {
       pantallaLimpia();
       vista.innerHTML = '<div class="fin"><div class="ic" aria-hidden="true">✓</div><h2>¡Gracias! Formulario enviado</h2>' +

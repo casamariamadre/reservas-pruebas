@@ -95,20 +95,25 @@
       var v = datos[k]; return '<span class="hueco" data-h="' + k + '">' + (v ? esc(v) : '________') + '</span>';
     });
   }
-  function htmlDoc(doc, datos, firma, imagenes, comunicaciones) {
-    var c = doc.consentimiento || {}, casa = INFO.casa || {};
+  function htmlDoc(doc, datos, firma, imagenes, comunicaciones, suelto) {
+    var c = doc.consentimiento || {}, casa = INFO.casa || {}, nuevo = doc.diseno === 2 || suelto;  // 2.21.0: plantilla única; lo firmado antes conserva su dibujo
     var usarEnt = !!(datos.entidadPropia || datos.cif_cliente || datos.domicilio);
     var dniVal = String(datos.dni || '').trim();
-    var cuerpo = (doc.bloques || []).map(function (b) {
+    var trozos = (doc.bloques || []).map(function (b) {
       if (b.entidad && b.alt) {
         var conEnt = envolverIban(rellenarHuecos(b.x, datos), casa.iban);
         var sinEnt = envolverIban(esc(b.alt)
           .replace(/\{representante\}/g, '<span class="hueco" data-h="representante">' + (datos.representante ? esc(datos.representante) : '________') + '</span>')
           .replace(/\{dni_frase\}/g, '<span class="hueco-dni-frase">' + (dniVal ? ', con DNI ' + esc(dniVal) : '') + '</span>'), casa.iban);
-        return '<p><span class="frase-con-ent"' + (usarEnt ? '' : ' hidden') + '>' + conEnt + '</span>' +
-          '<span class="frase-sin-ent"' + (usarEnt ? ' hidden' : '') + '>' + sinEnt + '</span></p>';
+        return { t: b.t, html: '<span class="frase-con-ent"' + (usarEnt ? '' : ' hidden') + '>' + conEnt + '</span>' +
+          '<span class="frase-sin-ent"' + (usarEnt ? ' hidden' : '') + '>' + sinEnt + '</span>' };
       }
-      var x = envolverIban(rellenarHuecos(b.x, datos), casa.iban);
+      return { t: b.t, html: envolverIban(rellenarHuecos(b.x, datos), casa.iban) };
+    });
+    if (nuevo) return DOCS.contrato({ casa: (INFO.firmado && (INFO.firmado.documento || {}).casa) || doc.casa || casa, ref: datos.ref, suelto: suelto, estado: datos.firmadoEl ? 'Firmadas el ' + legible(String(datos.firmadoEl).slice(0, 10)) : '', bloques: trozos, observaciones: doc.observaciones, consentimiento: c,
+      imagenes: imagenes, comunicaciones: comunicaciones, firmante: casa.firmante, cargo: casa.cargo, firma: firma, nombre: firma ? datos.representante : '', dni: firma ? datos.dni : '', cargoCliente: firma ? datos.cargo : '', firmadoEl: datos.firmadoEl ? marca(datos.firmadoEl) : '' });
+    var cuerpo = trozos.map(function (b) {
+      var x = b.html;
       return b.t === 'h' ? '<h3 class="ct-h">' + x + '</h3>' : b.t === 'c' ? '<h4 class="ct-c">' + x + '</h4>' : b.t === 'd' ? '<p class="ct-d">' + x + '</p>' : '<p>' + x + '</p>';
     }).join('');
     var hd = doc.horarios || (INFO.firmado ? null : INFO.horarios);  // 2.8.0: horarios y observaciones (lo firmado antes de la 2.8.0 no los lleva)
@@ -134,45 +139,19 @@
   /** 2.8.1: sello del ecónomo (Administración diocesana), apoyado sobre la línea. */
   function selloCasa() { return '<div class="ct-firma ct-firma-caja"><img class="ct-sello" alt="Sello de la Administración diocesana" src="img/sello-economo.png"></div>'; }
 
-  // ---------------- PDF para el archivo de documentos (2.6.2) ----------------
-  var HTML2PDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
-  var html2pdfCarga = null;
-  function cargarHtml2Pdf() {
-    if (window.html2pdf) return Promise.resolve(window.html2pdf);
-    if (html2pdfCarga) return html2pdfCarga;
-    html2pdfCarga = new Promise(function (ok, mal) {
-      var s = document.createElement('script');
-      s.src = HTML2PDF_URL; s.crossOrigin = 'anonymous';
-      s.onload = function () { window.html2pdf ? ok(window.html2pdf) : mal(new Error('No se pudo preparar el PDF.')); };
-      s.onerror = function () { html2pdfCarga = null; mal(new Error('No se pudo cargar el programa de PDF.')); };
-      document.head.appendChild(s);
-    });
-    return html2pdfCarga;
+  // ---------------- PDF de los documentos firmados (2.21.0: el mismo que se archiva y el que se descarga) ----------------
+  var PDFS = {};
+  function pdfDe(tipo) {
+    if (!PDFS[tipo]) PDFS[tipo] = (tipo === 'aceptado' ? DOCS.pdfBlob(DOCS.hoja(INFO.aceptado)) : DOCS.pdfBlob(copia(), 'pdf-archivo-firma')).catch(function (e) { delete PDFS[tipo]; throw e; });
+    return PDFS[tipo];
   }
   /** 2.10.0: archiva los dos documentos: las condiciones firmadas y el presupuesto aceptado (uno detrás de otro). */
   function archivarCopiaFirmada() {
-    archivarUno('condiciones', copia()).then(function () { if (INFO.aceptado) return archivarUno('aceptado', DOCS.hoja(INFO.aceptado)); });
+    archivarUno('condiciones').then(function () { if (INFO.aceptado) return archivarUno('aceptado'); });
   }
-  function archivarUno(tipo, html) {
-    return cargarHtml2Pdf().then(function (html2pdf) {
-      var cont = document.createElement('div');
-      cont.className = 'pdf-archivo-firma' + (tipo === 'aceptado' ? ' pdf-archivo' : '');
-      cont.innerHTML = html;
-      var opt = {
-        margin: [14, 14, 14, 14],
-        image: { type: 'jpeg', quality: 0.85 },
-        html2canvas: { scale: 1.5, useCORS: true, backgroundColor: '#ffffff', logging: false },
-        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['.ct-firmas', '.pre-fila', '.hd-fin', '.hd-pie', '.hd-tabla tr'] }
-      };
-      return html2pdf().set(opt).from(cont).outputPdf('datauristring');
-    }).then(function (uri) {
-      var s = String(uri || ''), coma = s.indexOf(',');
-      var b64 = (coma >= 0 ? s.slice(coma + 1) : s).trim();
-      if (b64) return DB.archivarFirma(TOKEN, b64, tipo);
-    }).catch(function (e) {
-      console.warn('No se pudo archivar el PDF de las condiciones:', e);
-    });
+  function archivarUno(tipo) {
+    return pdfDe(tipo).then(DOCS.base64).then(function (b64) { return DB.archivarFirma(TOKEN, b64, tipo); })
+      .catch(function (e) { console.warn('No se pudo archivar el PDF (' + tipo + '):', e); });
   }
 
   // ---------------- Presupuesto (2.5.3: resumido, con total por persona) ----------------
@@ -528,7 +507,7 @@
       '</div>' +
       '<details class="card cond-plegable" id="doc" style="padding:0">' +
         '<summary><span>📄 Condiciones de la reserva (leer)</span><span>›</span></summary>' +
-        htmlDoc(INFO.documento, { representante: nomInicial, dni: p.dni, cargo: p.cargo, domicilio: hayEntPrevia ? p.domicilio : '', cif_cliente: hayEntPrevia ? p.cif : '', entidad: (p.entidad || '').trim() || (INFO.reserva ? INFO.reserva.grupo : ''), entidadPropia: hayEntPrevia ? p.entidad : '' }, null, false, false) +
+        htmlDoc(INFO.documento, { representante: nomInicial, dni: p.dni, cargo: p.cargo, domicilio: hayEntPrevia ? p.domicilio : '', cif_cliente: hayEntPrevia ? p.cif : '', entidad: (p.entidad || '').trim() || (INFO.reserva ? INFO.reserva.grupo : ''), entidadPropia: hayEntPrevia ? p.entidad : '' }, null, false, false, true) +
       '</details>';
     pie.hidden = false;
     pie.innerHTML = '<button type="button" class="b-pri" id="bFirmar">Aceptar y firmar</button>';
@@ -685,14 +664,19 @@
       '<button type="button" class="b-sec b-fin" id="bCopia">Condiciones firmadas (PDF)</button>' +
       (INFO.aceptado ? '<button type="button" class="b-sec b-fin" id="bAcep">Presupuesto aceptado (PDF)</button>' : '');
   }
-  function docsImprimir() { return '<div class="imprimir-solo" id="impCond">' + copia() + '</div>' + (INFO.aceptado ? '<div class="imprimir-solo no-imp" id="impAcep">' + DOCS.hoja(INFO.aceptado) + '</div>' : ''); }
   function enlazarDocs() {
-    $('#bCopia').onclick = function () { imprimir('Condiciones', 'impCond'); };
-    if ($('#bAcep')) $('#bAcep').onclick = function () { imprimir('Presupuesto aceptado', 'impAcep'); };
+    [['#bCopia', 'condiciones', 'Condiciones'], ['#bAcep', 'aceptado', 'Presupuesto aceptado']].forEach(function (x) {
+      var b = $(x[0]); if (!b) return;
+      b.onclick = function () {
+        var t = b.textContent; b.disabled = true; b.textContent = 'Preparando el PDF…';
+        pdfDe(x[1]).then(function (p) { DOCS.bajar(p, x[2] + ' · ' + ((INFO.reserva && INFO.reserva.grupo) || '')); })
+          .catch(function (e) { toast(e.message || 'No se pudo preparar el PDF.', true); }).then(function () { b.disabled = false; b.textContent = t; });
+      };
+    });
   }
   function copia() {
     var f = INFO.firmado;
-    return htmlDoc(f.documento || INFO.documento, { representante: f.nombre, dni: f.dni, cargo: f.cargo, domicilio: f.domicilio, cif_cliente: f.cif, entidad: f.entidad || (INFO.reserva && INFO.reserva.grupo) || '', entidadPropia: f.entidad, firmadoEl: f.firmadoEl }, f.firma, f.imagenes, f.comunicaciones);
+    return htmlDoc(f.documento || INFO.documento, { representante: f.nombre, dni: f.dni, cargo: f.cargo, domicilio: f.domicilio, cif_cliente: f.cif, entidad: f.entidad || (INFO.reserva && INFO.reserva.grupo) || '', entidadPropia: f.entidad, firmadoEl: f.firmadoEl, ref: INFO.aceptado && INFO.aceptado.ref }, f.firma, f.imagenes, f.comunicaciones);
   }
   function fin() {
     pie.hidden = true; pie.innerHTML = '';
@@ -705,8 +689,7 @@
       presupuesto() +
       '<div class="fin" style="padding-top:10px">' +
       botonesDocs() +
-      '<button type="button" class="b-pri b-fin" id="bTerminar">Terminar</button></div>' +
-      docsImprimir();
+      '<button type="button" class="b-pri b-fin" id="bTerminar">Terminar</button></div>';
     window.scrollTo(0, 0);
     enlazarPago();
     enlazarSenal();
@@ -722,14 +705,9 @@
       presupuesto() +
       '<div class="card fin"><div class="ic" aria-hidden="true">✓</div><h2>Condiciones aceptadas</h2>' +
       '<p class="hint">Aceptadas y firmadas por ' + esc(f.nombre) + ' el ' + esc(marca(f.firmadoEl)) + '.</p>' +
-      botonesDocs() + '</div>' +
-      docsImprimir();
+      botonesDocs() + '</div>';
     enlazarPago();
     enlazarSenal();
     enlazarDocs();
-  }
-  function imprimir(titulo, id) {
-    ['impCond', 'impAcep'].forEach(function (x) { if ($('#' + x)) $('#' + x).classList.toggle('no-imp', x !== id); });
-    document.title = titulo + ' · ' + ((id === 'impAcep' && INFO.aceptado.grupo) || (INFO.reserva ? INFO.reserva.grupo : '')); window.print();
   }
 })();
