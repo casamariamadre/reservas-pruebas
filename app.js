@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.23.0'; // 2.23.0
+  var VERSION = '2.24.0'; // 2.24.0
   var VERSION_FECHA = '21/12/2026'; // 2.20.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -293,7 +293,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   }
 
   // ---------------- Navegación ----------------
-  var TITULOS = { calendario: 'Calendario', reservas: 'Reservas', nueva: 'Nueva reserva', editar: 'Editar reserva', reserva: 'Reserva', gestionar: 'Gestionar', ficha: 'Ficha de la reserva', ajustes: 'Ajustes', archivar: 'Archivar datos', admin: 'Administración', servicios: 'Servicios y datos', hoja: 'Presupuesto', formulario: 'Formulario del grupo', reparto: 'Reparto de habitaciones', habitaciones: 'Hoja de habitaciones', contrato: 'Condiciones', historial: 'Historial y documentos', documento: 'Documento emitido' };
+  var TITULOS = { calendario: 'Calendario', reservas: 'Reservas', nueva: 'Nueva reserva', editar: 'Editar reserva', reserva: 'Reserva', gestionar: 'Gestionar', ficha: 'Ficha de la reserva', ajustes: 'Ajustes', archivar: 'Archivar datos', opiniones: 'Opiniones', admin: 'Administración', servicios: 'Servicios y datos', hoja: 'Presupuesto', formulario: 'Formulario del grupo', reparto: 'Reparto de habitaciones', habitaciones: 'Hoja de habitaciones', contrato: 'Condiciones', historial: 'Historial y documentos', documento: 'Documento emitido' };
   function ruta() {
     var h = location.hash.replace(/^#\/?/, '');
     var q = {}, partes = h.split('?');
@@ -390,6 +390,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       case 'ajustes': return pintarAjustes();
       case 'admin': return pintarAdmin();
       case 'archivar': return pintarArchivar();  // 2.11.0
+      case 'opiniones': return pintarOpiniones();  // 2.24.0
       case 'servicios': return pintarServicios(r.id);
       case 'hoja': return pintarHoja(r.id, r.q.modo);
       case 'formulario': return pintarFormularioRecibido(r.id);
@@ -659,7 +660,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         return '<button data-f="' + x[0] + '" class="' + (S.filtro === x[0] ? 'activo' : '') + '">' + x[1] + '</button>';
       }).join('') + '</div>';
     var cuerpo = S.filtro === 'relacion' ? htmlRelacion() : S.filtro === 'findes' ? htmlFindes() : htmlLista();
-    vista.innerHTML = avisoArchivar() + seg + cuerpo;
+    vista.innerHTML = avisoOpinion() + avisoArchivar() + seg + cuerpo;
     enlazarAvisoArchivar();
     $('#lFiltro').onclick = function (e) { var b = e.target.closest('button'); if (b) { S.filtro = b.dataset.f; pintarReservas(); } };
     if ($('#lCanc')) $('#lCanc').onchange = function () { S.verCanceladas = this.checked; pintarReservas(); };
@@ -1201,7 +1202,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var CB = { id: 'cobro', t: 'Cobro', cobrado: cob, comprobar: !cob && tienePago, devolver: devolver, mas: [] };
     if (cob) Object.assign(CB, devolver ? { e: 'aviso', ocre: true, txt: 'Cobrado · falta devolver la fianza', cq: cuandoQuien(nCob), main: bDev, sig: 'Devolver la fianza' } : { e: 'ok', txt: 'Cobrado' + (devuelta ? ' · fianza devuelta' : descontada ? ' · fianza descontada' : ''), cq: cuandoQuien(nCob) });
     else if (tienePago) Object.assign(CB, { e: 'aviso', txt: 'Comprobante recibido · comprobar', cq: fi.comprobantePagoEl ? fechaCorta(fi.comprobantePagoEl) + ' · Grupo' : '', main: bCob, ver: [bPago], sig: 'Comprobar el pago de la liquidación' });
-    else if (liq.enviado && !faltaL) Object.assign(CB, { e: 'ahora', txt: 'Pendiente de cobro' + (devolver ? ' · falta devolver la fianza' : ''), cq: '', main: bCob, sig: 'Marcar el cobro de la liquidación' });
+    else if (liq.enviado && !faltaL) Object.assign(CB, { e: 'ahora', txt: 'Pendiente de cobro' + (devolver ? ' · falta devolver la fianza' : ''), cq: '', espera: !!enlacePago(r), main: bCob, sig: 'Marcar el cobro de la liquidación' });
     else Object.assign(CB, { e: 'pend', txt: 'Después de enviar la liquidación', cq: '' });
     if (cob && tienePago) CB.mas.push(bPago);
     if (devolver && !cob && !faltaL) CB.mas.push(bDev);
@@ -1215,11 +1216,27 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function pasosPendientes(pasos) { return pasos.filter(function (p) { return p.e !== 'ok' && !p.opc; }); }
   function pulsarBoton(r, b) { if (b.fn) return b.fn(); anotar(r, b.tipo, '', 'Anotado en la bitácora'); }
 
-  /** 2.12.0: «Siguiente: …» de la línea «Falta» de la ficha. El que ya se puede hacer; si no, el primero pendiente, con su fecha o si se espera al grupo. */
-  function textoSiguiente(pasos) {
-    var p = pasoActual(pasos) || pasosPendientes(pasos)[0];
-    if (!p) return '';
-    return (p.sig || p.t) + (p.espera ? ' (esperando al grupo)' : !p.sig && p.desde && p.desde > hoyTxt() ? ' (desde el ' + legible(p.desde) + ')' : '');
+  /**
+   * 2.24.0: los tres pasos que ve el gestor (D71). Cada uno reúne varios de pasosReserva(), que siguen mandando en todo:
+   * act = lo que toca dentro del paso; quien = 'casa' | 'grupo' | '' (aún no toca); txt = la frase que lo cuenta.
+   */
+  var FASES = [{ id: 'f1', t: 'Reserva', ids: ['reserva', 'presupuesto', 'fianza', 'confirmacion'], fin: 'Reserva confirmada' },
+    { id: 'f2', t: 'Preparación de la Casa', ids: ['formulario', 'habitaciones'], fin: 'Todo preparado' },
+    { id: 'f3', t: 'Salida y pago', ids: ['liquidacion', 'cobro'], fin: 'Cobrado' }];
+  var ESPERA = { presupuesto: 'que firme', fianza: 'que pague la fianza', formulario: 'que rellene el formulario', cobro: 'que pague' };
+  function fasesReserva(pasos) {
+    var F = FASES.map(function (f) {
+      var ps = pasos.filter(function (p) { return f.ids.indexOf(p.id) >= 0; }), pend = pasosPendientes(ps), hacer = pasoActual(ps), esp = pend.filter(function (p) { return p.espera; })[0];
+      var act = hacer || esp || pend[0] || null, o = { id: f.id, t: f.t, ids: f.ids, pasos: ps, act: act, quien: hacer ? 'casa' : esp ? 'grupo' : '' };
+      o.e = !pend.length ? 'ok' : hacer ? (hacer.e === 'aviso' ? 'aviso' : 'ahora') : esp ? 'ahora' : 'pend';
+      o.txt = !pend.length ? f.fin : hacer ? 'Toca a la Casa: ' + hacer.sig : esp ? 'Esperando al grupo: ' + ESPERA[esp.id]
+        : f.id === 'f3' && act.desde > hoyTxt() ? 'Desde el día de entrada, el ' + legible(act.desde) : act.id === 'formulario' && act.desde > hoyTxt() ? 'El formulario se envía desde el ' + legible(act.desde) : 'Más adelante';
+      return o;
+    }).filter(function (f) { return f.pasos.length; });
+    F.forEach(function (f, i) { f.n = i + 1; });
+    var a = pasoActual(pasos);
+    F.actual = F.filter(function (f) { return a && f.pasos.indexOf(a) >= 0; })[0] || F.filter(function (f) { return f.quien === 'grupo'; })[0] || F.filter(function (f) { return f.e !== 'ok'; })[0] || null;
+    return F;
   }
   /** 2.12.0 (D59): confirmar la reserva a mano, sin abrir la edición. Queda anotado quién y cuándo. */
   function confirmarReserva(r) {
@@ -1519,8 +1536,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       : (fi && fi.comprobante) ? '<span class="ficha-ambar">Comprobante recibido</span>'
       : 'Pendiente';
 
-    var nPend = pasosPendientes(pasos).length;
-    var faltaHtml = nPend ? '<span class="ficha-ambar">' + nPend + (nPend === 1 ? ' paso' : ' pasos') + '</span> · Siguiente: ' + esc(textoSiguiente(pasos))
+    var fases = pasos.length ? fasesReserva(pasos) : [], fA = fases.actual;  // 2.24.0: «Paso 2 de 3 · Esperando al grupo: …»
+    var faltaHtml = fA ? '<span class="ficha-ambar">Paso ' + fA.n + ' de ' + fases.length + '</span> · ' + (fA.quien === 'casa' ? 'Toca a la Casa' : esc(fA.txt))
       : '<span class="ficha-ok">Completa</span>';
 
     vista.innerHTML =
@@ -1536,7 +1553,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           '<div class="dato"><span>Personas' + (aloj && nHabs ? ' y hab.' : '') + '</span><span>' + persHabTxt + '</span></div>' +
           '<div class="dato"><span>Alergias</span><span>' + alerHtml + '</span></div>' +
           '<div class="dato"><span>Fianza</span><span>' + senalHtml + '</span></div>' +
-          (!canc ? '<div class="dato"><span>Falta:</span><span>' + faltaHtml + '</span></div>' : '')
+          (!canc ? '<div class="dato"><span>Ahora</span><span>' + faltaHtml + '</span></div>' : '')
         ) : '') +
         (r.observaciones ? '<div class="dato"><span>Observaciones</span><span>' + esc(r.observaciones) + '</span></div>' : '') +
       '</div>' +
@@ -1567,7 +1584,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     return tipo(r) + ' · ' + fe + (he ? ' ' + he : '') + ' → ' + fs + (hs ? ' ' + hs : '');
   }
 
-  /** 2.19.0: GESTIONAR (gestionar/ID): los pasos (cada uno con un botón principal y «Más opciones»), la bitácora y cancelar o borrar. «‹ Volver» regresa a la ficha. */
+  /** 2.24.0: GESTIONAR (gestionar/ID): tres pasos (fasesReserva), cada uno con un botón principal y «Más opciones», la bitácora y cancelar o borrar. «‹ Volver» regresa a la ficha. */
   function pintarGestionar(id) {
     var r = reserva(id);
     if (!r) { vista.innerHTML = botonVolver() + '<div class="vacio">La reserva no existe.</div>'; enlazarVolver(null, S.origenFicha || 'calendario', true); return; }
@@ -1576,7 +1593,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var q = ruta().q || {};
     var tel = String(r.telefono || '').replace(/[^\d+]/g, '');
     var bloq = tipo(r) === 'Bloqueo', canc = r.estado === 'Cancelada', aloj = tipo(r) === 'Alojamiento';
-    var pasos = (bloq || canc) ? [] : pasosReserva(r, 'gestionar'), actual = pasoActual(pasos);
+    var pasos = (bloq || canc) ? [] : pasosReserva(r, 'gestionar');
     var ICON = { ok: '✓', ahora: '●', aviso: '!', pend: '○' };
     var bit = r.bitacora || [], verTodo = S.bitTodo === r.id, bitAbierta = S.bitAbierta === r.id || q.abrir === 'bitacora';
     var bitHtml = bit.length ? (verTodo ? bit : bit.slice(0, 5)).map(function (b) {
@@ -1599,32 +1616,40 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     function apartado(clave, titulo, resumen, cuerpo, abierto) {
       return '<details class="apartado" data-ap="' + clave + '"' + (q.abrir === clave || abierto ? ' open' : '') + '><summary><b>' + titulo + '</b><span>' + resumen + '</span></summary><div class="ap-cuerpo">' + cuerpo + '</div></details>';
     }
+    var fases = pasos.length ? fasesReserva(pasos) : [], B = [];  // 2.24.0: tres pasos; B = todos los botones de la pantalla
     // 2.19.0: qué se abre. Los correos y las pantallas antiguas usan «condiciones» y «estancia»: llevan al paso que toca de ese grupo
-    var abrir = q.abrir || '', ids = pasos.map(function (p) { return p.id; });
-    var ALIAS = { datos: ['reserva'], condiciones: ['presupuesto', 'fianza', 'confirmacion'], estancia: ['liquidacion', 'cobro'] }[abrir];
-    if (ALIAS && pasos.length) abrir = (actual && ALIAS.indexOf(actual.id) >= 0 ? actual : pasos.filter(function (p) { return ALIAS.indexOf(p.id) >= 0 && p.e !== 'ok'; })[0] || pasos[ids.indexOf(ALIAS[0])]).id;
-    if (!abrir && actual) abrir = actual.id;
+    var ALIAS = { datos: 'f1', condiciones: 'f1', estancia: 'f3', opinion: 'f3' };
+    var abrir = ALIAS[q.abrir] || (fases.filter(function (f) { return f.ids.indexOf(q.abrir) >= 0; })[0] || {}).id || (!q.abrir && fases.actual ? fases.actual.id : '');
     function infoPaso(p) {
-      if (p.id === 'reserva') return datos;
       if (p.id === 'presupuesto') return '<p class="sub">' + resumenServicios(r) + '</p>' + (p.espera ? '<p class="sub">El grupo tiene su enlace para ver el presupuesto, aceptar las condiciones y firmar.</p>' : '');
       if (p.id === 'confirmacion' && p.main && !p.sig) return '<p class="sub">' + (diaNuevo(r) ? 'Confírmala cuando el grupo haya dado el visto bueno al presupuesto.' : r.pagaFianza === 'No' ? 'Confírmala cuando el grupo haya firmado.' : 'Confírmala cuando veas pagada la fianza.') + '</p>';
       if (p.id === 'formulario' && !r.formulario && p.main && !p.sig) return '<p class="sub">Toca enviarlo desde el ' + esc(legible(p.desde)) + '.</p>';
       if (p.id === 'habitaciones') {
         var er = estadoRepartoGrupo(r);
-        return (er.noLibresNota ? '<div class="aviso-ocre"><b>' + esc(p.txt) + '</b><br>' + esc(er.noLibresNota.detalle) + '</div>' : '') + avisoReparto(r) + plano(r.asignaciones, r);
+        return (er.noLibresNota ? '<div class="aviso-ocre"><b>' + esc(p.txt) + '</b><br>' + esc(er.noLibresNota.detalle) + '</div>' : '') + avisoReparto(r);
       }
       if (p.id === 'liquidacion' && !p.main && p.e === 'pend') return '<p class="sub">Se puede hacer desde el día de entrada, el ' + esc(legible(r.entrada)) + '.</p>';
       if (p.id === 'liquidacion' && p.sig && !p.ocre) return '<p class="sub">' + resumenServicios(r) + '</p>';
       return '';
     }
-    function btnPaso(b, i, k, cls) { return '<button class="btn' + cls + '" data-p="' + i + '" data-k="' + k + '">' + esc(b.txt) + '</button>'; }
-    function htmlPaso(p, i) {
-      var ver = p.ver || [], mas = p.mas || [], toca = p === actual;
-      return '<details class="apartado paso-ap e-' + p.e + (toca ? ' toca' : '') + '" data-ap="' + p.id + '"' + (abrir === p.id ? ' open' : '') + '><summary><i class="paso-i" aria-hidden="true">' + ICON[p.e] + '</i>' +
-        '<div class="paso-t"><b>' + (i + 1) + '. ' + esc(p.t) + '</b> <em' + (p.verde ? ' class="ficha-ok"' : p.ocre || p.e === 'aviso' ? ' class="ficha-ambar"' : '') + '>' + esc(p.txt) + '</em>' + (p.cq ? '<small>' + esc(p.cq) + '</small>' : '') + '</div></summary>' +
-        '<div class="ap-cuerpo">' + infoPaso(p) +
-        (p.main ? '<div class="fila-btns paso-main">' + btnPaso(p.main, i, 'main', toca ? '' : ' sec') + ver.map(function (b, j) { return btnPaso(b, i, 'v' + j, ' sec'); }).join('') + '</div>' : '') +
-        (mas.length ? '<details class="mas-op"><summary>Más opciones</summary><div class="fila-btns">' + mas.map(function (b, j) { return btnPaso(b, i, 'm' + j, ' borde'); }).join('') + '</div></details>' : '') + '</div></details>';
+    function btnPaso(b, cls) { B.push(b); return '<button class="btn' + cls + '" data-p="' + (B.length - 1) + '">' + esc(b.txt) + '</button>'; }
+    function linea(p) {
+      return '<li class="e-' + p.e + '"><i class="paso-i" aria-hidden="true">' + ICON[p.e] + '</i><div class="paso-t"><b>' + esc(p.t) + '</b> <em' + (p.verde ? ' class="ficha-ok"' : p.ocre || p.e === 'aviso' ? ' class="ficha-ambar"' : '') + '>' + esc(p.txt) + '</em>' + (p.cq ? '<small>' + esc(p.cq) + '</small>' : '') + '</div></li>';
+    }
+    function htmlFase(f) {
+      var a = f.act, toca = f === fases.actual, op = f.id === 'f3' ? pasoOpinion(r) : null, hab = f.pasos.filter(function (p) { return p.id === 'habitaciones'; })[0];
+      var mas = f.pasos.concat(op ? [op] : []).map(function (p) {
+        var l = (p.main && p !== a ? [p.main] : []).concat(p !== a && p.ver || [], p.mas || []);
+        return l.length ? '<p class="mas-tit">' + esc(p.t) + '</p><div class="fila-btns">' + l.map(function (b) { return btnPaso(b, ' borde'); }).join('') + '</div>' : '';
+      }).join('');
+      return '<details class="apartado paso-ap fase e-' + f.e + (toca ? ' toca' : '') + '" data-ap="' + f.id + '"' + (abrir === f.id ? ' open' : '') + '><summary><i class="paso-i" aria-hidden="true">' + (f.e === 'ok' ? '✓' : f.n) + '</i>' +
+        '<div class="paso-t"><b>' + f.n + '. ' + esc(f.t) + '</b> <em' + (f.quien ? ' class="ficha-ambar"' : f.e === 'ok' ? ' class="ficha-ok"' : '') + '>' + esc(f.txt) + '</em></div></summary><div class="ap-cuerpo">' +
+        '<ul class="sub-pasos">' + f.pasos.map(linea).join('') + (op ? linea(op) : '') + '</ul>' + (a ? infoPaso(a) : '') +
+        (a && a.main ? '<div class="fila-btns paso-main">' + btnPaso(a.main, f.quien === 'casa' && toca ? '' : ' sec') + (a.ver || []).map(function (b) { return btnPaso(b, ' sec'); }).join('') + '</div>' : '') +
+        (op && r.opinion && r.opinion.el ? '<div class="opi-caja">' + htmlOpinion(r.opinion, r) + '</div>' : '') +
+        (hab ? '<details class="mas-op"' + (a === hab ? ' open' : '') + '><summary>Plano de las habitaciones</summary>' + plano(r.asignaciones, r) + '</details>' : '') +
+        (f.id === 'f1' ? '<details class="mas-op"' + (q.abrir === 'reserva' || q.abrir === 'datos' ? ' open' : '') + '><summary>Datos y contacto</summary>' + datos + '</details>' : '') +
+        (mas ? '<details class="mas-op"><summary>Más opciones</summary>' + mas + '</details>' : '') + '</div></details>';
     }
     // Aviso de la estancia: no es un paso
     var hoyG = hoyTxt(), casa = hoyG < r.entrada ? '' : hoyG <= r.salida ? 'El grupo está en la casa hasta el ' + legible(r.salida) : 'El grupo se fue el ' + legible(r.salida);
@@ -1634,7 +1659,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     vista.innerHTML = botonVolver() +
       '<p class="gest-fechas">' + esc(lineaFechasGestionar(r)) + '</p>' + // 2.7.1
       // 2.19.0: una sola lista, con un botón principal por paso
-      (pasos.length ? pasos.map(function (p, i) { return (p.id === 'liquidacion' && casa ? '<p class="paso-casa">' + esc(casa) + '</p>' : '') + htmlPaso(p, i); }).join('') : apartado('datos', 'Datos de la reserva', esc(r.responsable || tipo(r)), datos)) +
+      (pasos.length ? fases.map(function (f) { return (f.id === 'f3' && casa ? '<p class="paso-casa">' + esc(casa) + '</p>' : '') + htmlFase(f); }).join('') : apartado('datos', 'Datos de la reserva', esc(r.responsable || tipo(r)), datos)) +
       // Bitácora plegada con número de anotaciones
       apartado('bitacora', 'Bitácora (' + bit.length + ')', '', '<ul class="bitacora">' + bitHtml + '</ul>' +
         '<div class="fila-btns" style="margin-top:8px"><button class="btn sec" id="dNota">+ Añadir nota</button>' +
@@ -1652,12 +1677,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
     var dBit = vista.querySelector('.apartado[data-ap="bitacora"]');
     if (dBit) dBit.addEventListener('toggle', function () { S.bitAbierta = dBit.open ? r.id : null; });
-    $$('[data-p][data-k]').forEach(function (b) {
-      b.onclick = function () {
-        var p = pasos[+b.dataset.p], k = b.dataset.k;
-        pulsarBoton(r, k === 'main' ? p.main : (k[0] === 'v' ? p.ver : p.mas)[+k.slice(1)]);
-      };
-    });
+    $$('[data-p]', vista).forEach(function (b) { b.onclick = function () { pulsarBoton(r, B[+b.dataset.p]); }; });
     if ($('#dEditar')) $('#dEditar').onclick = function () { ir('editar/' + encodeURIComponent(r.id) + '?desde=gestionar&ap=reserva'); };
     if ($('#dBitTodo')) $('#dBitTodo').onclick = function () { S.bitTodo = verTodo ? null : r.id; S.bitAbierta = r.id; pintarGestionar(r.id); };
     if ($('#dHist')) $('#dHist').onclick = function () { ir('historial/' + encodeURIComponent(r.id)); };  // 2.10.0
@@ -2084,7 +2104,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var dest = destinoTrabajo(id, ruta().q && ruta().q.modo === 'liquidacion' ? 'liquidacion' : 'presupuesto');
     if (!r) { vista.innerHTML = botonVolver() + '<div class="vacio">La reserva no existe.</div>'; enlazarVolver(null, dest, true); return; }
     if (r.liquidada) {  // 2.10.0
-      vista.innerHTML = '<div class="tarjeta"><h2>Servicios bloqueados</h2><p>La liquidación ya está validada. Para cambiar los servicios, abre el paso <b>Liquidación</b> y, en «Más opciones», pulsa «Corregir la liquidación».</p></div>';
+      vista.innerHTML = '<div class="tarjeta"><h2>Servicios bloqueados</h2><p>La liquidación ya está validada. Para cambiar los servicios, abre el paso <b>Salida y pago</b> y, en «Más opciones», pulsa «Corregir la liquidación».</p></div>';
       enlazarVolver(null, 'gestionar/' + encodeURIComponent(r.id) + '?abrir=liquidacion', true);
       return;
     }
@@ -2396,7 +2416,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         : t === 'antes' ? '<b>' + (liqu ? 'Enviada' : 'Enviado') + ' el ' + esc(cuando) + '</b>, antes de que la app guardara copias. Lo que recibió el grupo es el PDF archivado en Drive; esta hoja se calcula con los datos de ahora.'
         : t === 'cambios' ? '<b>' + (falta ? 'Validado' : 'Enviado') + ' · ' + v + '</b> (' + esc(cuando) + '). Es lo que ve el grupo. Después ha habido cambios en la reserva, sin validar.'
         : t === 'fijo' && !falta && !liqu && r.firma && r.firma.estado === 'Pendiente' ? '<b>Enviado el ' + esc(cuando) + '</b> · ' + v + ' · esperando la firma del grupo.'
-        : '<b>' + (falta ? (liqu ? 'Validada' : 'Validado') + ' · ' + v + '.</b> Falta ' + (liqu ? 'enviarla' : 'enviarlo') + ' al grupo.' : (liqu ? 'Enviada' : 'Enviado') + ' · ' + v + '</b> (' + esc(cuando) + ').') + (liqu ? ' Para cambiarla: paso Liquidación › Más opciones › «Corregir la liquidación».' : '');
+        : '<b>' + (falta ? (liqu ? 'Validada' : 'Validado') + ' · ' + v + '.</b> Falta ' + (liqu ? 'enviarla' : 'enviarlo') + ' al grupo.' : (liqu ? 'Enviada' : 'Enviado') + ' · ' + v + '</b> (' + esc(cuando) + ').') + (liqu ? ' Para cambiarla: paso Salida y pago › Más opciones › «Corregir la liquidación».' : '');
       $('#hBtns').innerHTML = main + corregir + imprimir;
       $('#hNota').innerHTML = nota; $('#hFz').hidden = !(puedeFz && borr);
       datosFijos = imprimir ? s.datos : null;
@@ -2533,6 +2553,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     recordar_fianza: { tit: 'recordar la fianza', asunto: 'Recordatorio de la fianza', log: 'senal_recordada' },
     presupuesto_dia: { tit: 'enviar el presupuesto', asunto: 'Presupuesto', nota: 'Descarga el PDF y adjúntalo en el WhatsApp o en el correo.' },  // 2.18.0: Día / sala, sin condiciones ni enlace
     liquidacion: { tit: 'enviar la liquidación', asunto: 'Liquidación', nota: 'Descarga el PDF y adjúntalo. Este mensaje lleva los datos de pago: envíalo también.', notaEnlace: 'El grupo ve y descarga la liquidación en el enlace: no hace falta adjuntar el PDF.' },
+    opinion: { tit: 'pedir su opinión', asunto: 'Vuestra opinión', log: 'opinion_pedida' },  // 2.24.0
     cancelacion: { tit: 'avisar de la cancelación', asunto: 'Cancelación de la reserva', log: 'cancelacion_avisada' }
   };
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -3384,7 +3405,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var n = porArchivar().filter(function (r) { return r.archivable === 'si'; }).length;
     return n ? '<button type="button" class="aviso-suave aviso-arch" id="avArch"><b>' + (n === 1 ? '1 reserva terminada lista' : n + ' reservas terminadas listas') + ' para archivar sus datos personales</b><br>Revisar ›</button>' : '';
   }
-  function enlazarAvisoArchivar() { if ($('#avArch')) $('#avArch').onclick = function () { ir('archivar'); }; }
+  function enlazarAvisoArchivar() { if ($('#avOpi')) $('#avOpi').onclick = function () { ir('opiniones'); }; if ($('#avArch')) $('#avArch').onclick = function () { ir('archivar'); }; }
   function pintarArchivar() {
     var l = porArchivar(), hay = l.some(function (r) { return r.archivable === 'si'; });
     vista.innerHTML = '<div class="tarjeta"><h2>Archivar datos personales</h2>' +
@@ -3414,6 +3435,53 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     };
   }
 
+  // ---------------- 2.24.0 · Opinión de los grupos ----------------
+  var OPI_DESDE = 2, OPI_HASTA = 15;  // días después de la salida en que la app recuerda pedirla
+  var OPI_COLOR = { 'Muy bien': '#8CBF86', Bien: '#BFD88F', Normal: '#F0CF77', Regular: '#EDAE74', Mal: '#E08A7A' };
+  function opinionPedida(r) { return ultimaNota(r, ['Opinión pedida']); }
+  /** ¿Se puede pedir? Desde el día de salida y hasta 90 días después, si no han contestado. */
+  function puedeOpinar(r) { return r.estado === 'Confirmada' && tipo(r) !== 'Bloqueo' && !(r.opinion && r.opinion.el) && hoyTxt() >= r.salida && hoyTxt() <= sumaDias(r.salida, 90); }
+  function porOpinar() { var h = hoyTxt(); return ordenar(reservas().filter(function (r) { return puedeOpinar(r) && !opinionPedida(r) && h >= sumaDias(r.salida, OPI_DESDE) && h <= sumaDias(r.salida, OPI_HASTA); })); }
+  function avisoOpinion() { var n = porOpinar().length; return n ? '<button type="button" class="aviso-suave aviso-arch" id="avOpi"><b>' + (n === 1 ? '1 grupo' : n + ' grupos') + ' para pedir su opinión</b><br>Ver ›</button>' : ''; }
+  function pedirOpinion(r) {
+    if (S.sinConexion) return toast('Sin conexión.', true);
+    cargando(true);
+    usarDB(function () { return DB.prepararOpinion(r.id); }).then(function (d) { cargando(false); mensajeGrupo(reserva(r.id) || r, 'opinion', d.enlace); })
+      .catch(function (e) { cargando(false); toast(e.message, true); });
+  }
+  /** Línea de «Salida y pago». Es informativa: no cuenta como pendiente ni impide cerrar la reserva. */
+  function pasoOpinion(r) {
+    var o = r.opinion, ped = opinionPedida(r), b = { txt: ped ? 'Volver a pedir su opinión' : 'Pedir su opinión', fn: function () { pedirOpinion(r); } };
+    if (o && o.el) return { id: 'opinion', t: 'Opinión del grupo', e: 'ok', txt: o.general + (o.llamar ? ' · piden que les llaméis' : ''), ocre: o.llamar, cq: fechaCorta(o.el) + ' · Grupo' };
+    return puedeOpinar(r) ? { id: 'opinion', t: 'Opinión del grupo', e: 'pend', txt: ped ? 'Pedida · sin contestar (opcional)' : 'Sin contestar (opcional)', cq: cuandoQuien(ped), mas: [b] } : null;
+  }
+  function htmlOpinion(o, r) {
+    var tel = String(r.telefono || '').replace(/[^\d+]/g, '');
+    return '<p class="opi-g"><i style="background:' + (OPI_COLOR[o.general] || '#ccc') + '"></i><b>' + esc(o.general) + '</b> · ¿Volverían? ' + esc(o.volver) + '</p>' +
+      (Object.keys(o.notas).length ? '<p class="sub">' + Object.keys(o.notas).map(function (k) { return esc(k) + ': ' + (o.notas[k] === 'Bien' ? 'Bien' : '<b>' + esc(o.notas[k]) + '</b>'); }).join(' · ') + '</p>' : '') +
+      (o.mejorar ? '<p class="sub"><b>A mejorar.</b> ' + esc(o.mejorar) + '</p>' : '') + (o.comentario ? '<p class="opi-com">«' + esc(o.comentario) + '»</p>' : '') +
+      (o.llamar ? '<p class="opi-llamar"><b>Piden que les llaméis.</b> ' + (tel ? '<a href="tel:' + esc(tel) + '">' + esc(r.telefono) + '</a>' : 'Sin teléfono') + '</p>' : '');
+  }
+  function pintarOpiniones() {
+    var ped = porOpinar(), l = reservas().filter(function (r) { return r.opinion && r.opinion.el; }).sort(function (a, b) { return a.opinion.el < b.opinion.el ? 1 : -1; });
+    function n(f) { return l.filter(f).length; }
+    var areas = {}; l.forEach(function (r) { var o = r.opinion.notas; Object.keys(o).forEach(function (k) { var a = areas[k] = areas[k] || { Bien: 0, Regular: 0, Mal: 0 }; a[o[k]]++; }); });
+    function fechas(r) { return esc(legible(r.entrada)) + (r.entrada === r.salida ? '' : ' → ' + esc(legible(r.salida))); }
+    vista.innerHTML =
+      (ped.length ? '<div class="tarjeta"><h2>Para pedir su opinión</h2><p class="sub" style="margin:0 0 6px">Terminaron hace entre ' + OPI_DESDE + ' y ' + OPI_HASTA + ' días y no han contestado. Es opcional.</p>' + ped.map(function (r) {
+        return '<div class="arch-fila"><span><b>' + esc(r.grupo) + '</b><small>' + fechas(r) + '</small></span><button type="button" class="btn sec" data-pedir="' + esc(r.id) + '">Pedir</button></div>';
+      }).join('') + '</div>' : '') +
+      '<div class="tarjeta"><h2>Resumen</h2>' + (l.length ? '<p class="sub" style="margin:0 0 8px">' + (l.length === 1 ? '1 grupo ha contestado.' : l.length + ' grupos han contestado.') + ' Volverían: ' + n(function (r) { return r.opinion.volver === 'Sí'; }) + ' sí, ' + n(function (r) { return r.opinion.volver === 'Quizá'; }) + ' quizá, ' + n(function (r) { return r.opinion.volver === 'No'; }) + ' no.</p>' +
+        Object.keys(OPI_COLOR).map(function (g) { var x = n(function (r) { return r.opinion.general === g; }); return '<div class="opi-barra"><span>' + g + '</span><i><b style="width:' + Math.round(x / l.length * 100) + '%;background:' + OPI_COLOR[g] + '"></b></i><span>' + x + '</span></div>'; }).join('') +
+        '<table class="opi-tab"><thead><tr><th></th><th>Bien</th><th>Regular</th><th>Mal</th></tr></thead><tbody>' + ['Acogida y trato', 'Habitaciones', 'Comidas', 'Limpieza', 'Salas y capilla'].filter(function (k) { return areas[k]; }).map(function (k) { var a = areas[k]; return '<tr><th>' + k + '</th><td>' + a.Bien + '</td><td>' + a.Regular + '</td><td>' + a.Mal + '</td></tr>'; }).join('') + '</tbody></table>'
+        : '<p class="vacio">Todavía no ha contestado ningún grupo.</p>') + '</div>' +
+      l.map(function (r) { return '<div class="tarjeta opi-caja"><button type="button" class="enlace opi-ir" data-ver="' + esc(r.id) + '">' + esc(r.grupo) + ' ›</button><small class="sub">' + fechas(r) + ' · contestada el ' + esc(legible(r.opinion.el.slice(0, 10))) + '</small>' + htmlOpinion(r.opinion, r) + '</div>'; }).join('') +
+      '<div class="form-espacio"></div><div class="pie-form"><button type="button" class="btn borde js-volver">‹ Volver</button></div>';
+    enlazarVolver(null, 'ajustes', true);
+    $$('[data-pedir]').forEach(function (b) { b.onclick = function () { pedirOpinion(reserva(b.dataset.pedir)); }; });
+    $$('[data-ver]').forEach(function (b) { b.onclick = function () { ir('gestionar/' + encodeURIComponent(b.dataset.ver) + '?abrir=opinion'); }; });
+  }
+
   function pintarAjustes() {
     var c = lsGet('cache'), aj = S.datos.ajustes || {};
     vista.innerHTML =
@@ -3424,6 +3492,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div class="dato"><span>Plazas disponibles</span><span>' + capacidadDisponible() + '</span></div>' +
       '<div class="dato"><span>Horario por defecto</span><span>Entrada ' + esc(aj.horaEntrada || '12:00') + ' · Salida ' + esc(aj.horaSalida || '16:00') + '</span></div></div>' +
       (S.datos.esAdmin ? '<div class="tarjeta"><h2>Administración</h2><p class="sub" style="margin:0 0 10px">Precios, edades, datos de la casa, contrato, consumos y textos de los documentos.</p><button class="btn ancho" id="aAdmin">Abrir Administración</button></div>' : '') +
+      '<div class="tarjeta"><h2>Opiniones</h2><p class="sub" style="margin:0 0 10px">Qué tal estuvieron los grupos: resumen, comentarios y a quién falta preguntar.</p><button class="btn borde ancho" id="aOpi">Ver las opiniones</button></div>' +
       '<div class="tarjeta"><h2>Datos personales</h2><p class="sub" style="margin:0 0 10px">Pasados 90 días de la salida, con la liquidación enviada y cobrada, se archivan la firma, el DNI y las alergias.' + (porArchivar().length ? ' <b>Pendientes: ' + porArchivar().length + '.</b>' : ' No hay ninguna pendiente.') + '</p><button class="btn borde ancho" id="aArch">Archivar datos personales</button></div>' +
       '<details class="tarjeta mant"><summary>Mantenimiento (solo administración)</summary>' +
       '<p class="sub">Aviso de prueba: comprueba que llegan los avisos de reservas provisionales a ' + esc(aj.avisoPara || 'la cuenta de la casa') + '.</p>' +
@@ -3462,6 +3531,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       });
     };
     $('#aArch').onclick = function () { ir('archivar'); };
+    $('#aOpi').onclick = function () { ir('opiniones'); };
     if ($('#aAdmin')) $('#aAdmin').onclick = function () { ir('admin'); };
     $('#aSalir').onclick = function () { confirmar('Tendrás que volver a escribir la clave para entrar.', 'Cerrar sesión', true).then(function (ok) { if (ok) salir(); }); };
   }

@@ -39,6 +39,8 @@
  *   DB.prepararFormulario(id)             → { id, enlace, estado, estado }   (crea el enlace del grupo si no existe)
  *   DB.aplicarFormulario(id)              → { id, estado }   (pasa a la reserva lo que envió el grupo)
  *   DB.abrirFormulario(id, abierto)       → { id, estado, estado }
+ *   DB.prepararOpinion(id)                → { id, enlace, estado }   (2.24.0: enlace del cuestionario de opinión)
+ *   DB.leerOpinion(enlace) / DB.enviarOpinion(enlace, datos) (cuestionario del grupo, sin clave)
  *   Formulario público del grupo (sin clave de gestor, con su enlace):
  *   DB.leerFormulario(enlace)             → { abierto, motivo, reserva, enviado, ajustes, alergenos, salas }
  *   DB.enviarFormulario(enlace, datos)    → { recibido }
@@ -95,6 +97,9 @@
     archivarDatos: async function (ids) { return llamar('archivarDatos', { ids: ids || [] }); },
     completarAceptados: async function () { return llamar('completarAceptados'); },
     leerPago: async function (enlace) { return llamar('firmaPago', {}, String(enlace || '')); },  // 2.23.0: página del pago
+    leerOpinion: async function (enlace) { return llamar('opinionLeer', {}, String(enlace || '')); },  // 2.24.0: vale el enlace propio o el del pago
+    enviarOpinion: async function (enlace, datos) { return llamar('opinionEnviar', datos || {}, String(enlace || '')); },
+    prepararOpinion: async function (id) { return llamar('opinionEnlace', { id: id }); },
     leerFirma: async function (enlace) { return llamar('firmaLeer', {}, String(enlace || '')); },
     enviarFirma: async function (enlace, datos) { return llamar('firmaEnviar', datos || {}, String(enlace || '')); },
     adjuntarComprobante: async function (enlace, datos) { return llamar('firmaComprobante', datos || {}, String(enlace || '')); },

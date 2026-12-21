@@ -1609,3 +1609,24 @@ button.aviso-arch { display: block; width: 100%; text-align: left; border: 0; fo
 .msj-preg { margin-top: 12px; padding: 12px; border: 2px solid var(--pri); border-radius: 12px; }
 .msj-preg .fila-btns { margin-top: 8px; }
 .msj-preg[hidden], #msjVolver[hidden], .hoja-switch[hidden], .borr-noimp[hidden] { display: none !important; }
+
+/* 2.24.0 · Gestionar en tres pasos y opiniones */
+.fase > summary .paso-t > b { font-size: 17px; }
+.fase:not(.e-ok) > summary .paso-i { font-size: 14px !important; }
+.sub-pasos { list-style: none; margin: 0 0 10px; padding: 0; }
+.sub-pasos li { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid var(--linea); }
+.sub-pasos li:last-child { border-bottom: 0; }
+.fase.paso-ap .sub-pasos .paso-i { flex-basis: 22px; height: 22px; font-size: 12px; background: #fff; border-color: #CFC6BD; color: var(--texto-2); }
+.fase.paso-ap .sub-pasos .e-ok .paso-i { background: #E8F2EA; border-color: #4E9A6A; color: #1F5F3A; }
+.fase.paso-ap .sub-pasos .e-ahora .paso-i { background: #85200C; border-color: #85200C; color: #fff; font-size: 9px; }
+.fase.paso-ap .sub-pasos .e-aviso .paso-i { background: #FFF1D6; border-color: #C98A00; color: #7A4B00; }
+.fase .sub-pasos .paso-t em { font-size: 14px; }
+.mas-tit { margin: 10px 0 6px; font-size: 13px; font-weight: 700; color: var(--texto-2); }
+.opi-caja p { margin: 6px 0 0; } .ap-cuerpo > .opi-caja { margin: 12px 0 0; padding: 10px 12px 12px; border-radius: 12px; background: #F6F1EA; }
+.opi-g i { display: inline-block; width: 14px; height: 14px; border-radius: 50%; margin-right: 7px; vertical-align: -1px; }
+.opi-com { font-style: italic; overflow-wrap: anywhere; } .opi-llamar { padding: 8px 10px; border-radius: 8px; background: #EADFEB; }
+.opi-ir { font-weight: 700; font-size: 16px; min-height: 44px; text-align: left; display: block; }
+.opi-barra { display: grid; grid-template-columns: 78px 1fr 28px; gap: 10px; align-items: center; margin: 7px 0; font-size: 15px; } .opi-barra span:last-child { text-align: right; }
+.opi-barra i { height: 14px; border-radius: 7px; background: #EFE9E2; overflow: hidden; } .opi-barra b { display: block; height: 14px; }
+.opi-tab { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 14.5px; } .opi-tab th { font-weight: 600; } .opi-tab tbody th { text-align: left; font-weight: 400; } .opi-tab td, .opi-tab thead th { text-align: center; } .opi-tab th, .opi-tab td { padding: 7px 4px; border-bottom: 1px solid var(--linea); }
+.fase .mas-op .plano { margin-left: -8px; margin-right: -8px; }

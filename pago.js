@@ -1,6 +1,7 @@
-/* Pago de la estancia · Casa María Madre (2.23.0)
+/* Pago de la estancia · Casa María Madre (2.24.0)
    Página pública: se abre con el enlace propio de cada reserva (pago.html#<enlace>) cuando la liquidación está enviada.
    El grupo ve el importe y la liquidación, copia la cuenta y sube el justificante.
+   Al terminar sale la pantalla final, con las gracias y el cuestionario de opinión (opinion.js).
    Los enlaces de pago enviados antes (firma.html) siguen funcionando con su bloque de siempre.
    No usa ninguna clave de gestor: todo va con ese enlace, a través de database.js. */
 (function () {
@@ -45,25 +46,51 @@
     d.querySelector('button').focus({ preventScroll: true });
   }
 
+  // ---------------- 2.24.0 · Pantalla final: gracias, cuestionario y «Terminar» ----------------
+  function terminado() { var p = INFO.pago; return INFO.cobrado || !!p.comprobanteEl || (p.importe != null && p.importe <= 0); }
+  function pantallaFinal() {
+    var p = INFO.pago, L = INFO.liquidacion, o = INFO.opinion || {}, nada = p.importe != null && p.importe <= 0;
+    $('.fg-paso').textContent = 'Pago de la estancia';
+    vista.innerHTML = '<div class="fin pago-fin"><div class="ic" aria-hidden="true">✓</div><h1 tabindex="-1">¡Gracias! Ya está todo</h1>' +
+        '<p>' + (INFO.cobrado ? 'La Casa ha recibido vuestro pago.' : nada ? 'No queda nada por pagar.' : 'Hemos recibido vuestro justificante.') + ' No tenéis que hacer nada más.</p></div>' +
+      (o.puede ? '<div class="card pago-op"><h2>¿Qué tal estuvisteis?</h2><p>Son 3 preguntas y casi todo es tocar una respuesta.</p><button type="button" class="b-pri b-ancho" id="bOpinar">Contádnoslo en un minuto</button>' +
+        '<p class="hint">Si no estuvisteis, podéis pasar este enlace a quien vino.</p></div>' : '') +
+      '<button type="button" class="b-sec b-ancho" id="bFin">Terminar</button>' +
+      '<div class="pago-mas">' + (L ? '<button type="button" id="bVer" aria-expanded="false">Ver la liquidación</button>' : '') + (!INFO.cobrado && !nada ? '<button type="button" id="bCambiar">Cambiar el justificante</button>' : '') + '</div>' +
+      '<div id="boxSubir" hidden><button type="button" id="bSubir">Cambiar el justificante</button>' + SUBIR + '</div>' +
+      (L ? '<div id="liq" hidden><button type="button" class="b-sec b-ancho" id="bPdf" style="margin-bottom:10px">Descargar PDF</button>' + DOCS.hoja(L) + '</div>' : '');
+    enlazarLiq(); enlazarSubir();
+    if ($('#bCambiar')) $('#bCambiar').onclick = function () { $('#bSubir').click(); };
+    if ($('#bOpinar')) $('#bOpinar').onclick = function () {
+      OPINION.montar(vista, { areas: o.areas, aviso: function (m) { toast(m, true); }, enviar: function (x) { return DB.enviarOpinion(TOKEN, x); } });
+    };
+    $('#bFin').onclick = function () {
+      $('#fgGrupo').textContent = ''; $('.fg-paso').textContent = '';
+      vista.innerHTML = '<div class="fin op-fin adios"><h1 tabindex="-1">Gracias por vuestra estancia.<br>¡Hasta pronto!</h1><p class="hint">Ya podéis cerrar esta página.</p>' + OPINION.escena + '</div>';
+      window.scrollTo(0, 0);
+    };
+    window.scrollTo(0, 0);
+  }
+  var SUBIR = '<input type="file" id="fSubir" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>';
+
   // ---------------- Datos del pago ----------------
   function pintar() {
-    var p = INFO.pago, L = INFO.liquidacion, fz = (L && L.fianza) || {}, nada = p.importe != null && p.importe <= 0, hecho = INFO.cobrado || nada;
+    var p = INFO.pago, L = INFO.liquidacion, fz = (L && L.fianza) || {};
     vista.innerHTML =
-      '<div class="card pago-total"><div class="pago-et">' + (INFO.cobrado ? 'Pagado' : 'A pagar') + '</div>' + (p.importe != null ? '<div class="pago-imp">' + eur(p.importe) + '</div>' : '<p class="hint">El importe está en la liquidación que os envió la Casa.</p>') +
+      '<div class="card pago-total"><div class="pago-et">A pagar</div>' + (p.importe != null ? '<div class="pago-imp">' + eur(p.importe) + '</div>' : '<p class="hint">El importe está en la liquidación que os envió la Casa.</p>') +
         (L && fz.pagada && fz.descontar ? '<div class="hint">Total ' + eur(L.total) + ' − fianza ya pagada ' + eur(fz.importe) + '</div>' : L && fz.pagada ? '<div class="hint">La fianza no se descuenta: se devuelve después.</div>' : '') +
-        (hecho ? '<p class="senal-msg ok">✓ ' + (INFO.cobrado ? 'La Casa ha recibido vuestro pago. ¡Gracias!' : 'No queda nada por pagar. ¡Gracias!') + '</p>' : '') +
         (L ? '<div class="pago-liq"><button type="button" class="b-sec" id="bVer" aria-expanded="false">Ver la liquidación</button><button type="button" class="b-sec" id="bPdf">Descargar PDF</button></div>' : '') + '</div>' +
       (L ? '<div id="liq" hidden>' + DOCS.hoja(L) + '</div>' : '') +
-      (hecho ? '' :
-        '<div class="card"><div class="card-tit pri">Datos de la transferencia</div>' +
+      '<div class="card"><div class="card-tit pri">Datos de la transferencia</div>' +
           dato('Cuenta (IBAN)', p.iban, 'iban') + dato('Concepto', p.concepto) +
           '<div class="pago-dato"><div><small>Plazo</small><b>' + (p.dias ? 'En los ' + esc(p.dias) + ' días siguientes a la salida' : 'Después de la salida') + '</b></div></div></div>' +
-        '<div class="card" id="boxSubir"><div class="card-tit pri">' + (p.comprobanteEl ? 'Justificante recibido' : '¿Ya lo habéis pagado?') + '</div>' +
-          (p.comprobanteEl ? '<p class="senal-msg ok">✓ Lo tenemos desde el ' + legible(p.comprobanteEl) + '. La Casa lo comprobará.</p>' : '') +
-          '<button type="button" class="' + (p.comprobanteEl ? 'b-sec' : 'b-pri') + ' b-ancho" id="bSubir">' + (p.comprobanteEl ? 'Cambiar el justificante' : 'Subir el justificante') + '</button>' +
+        '<div class="card" id="boxSubir"><div class="card-tit pri">¿Ya lo habéis pagado?</div><button type="button" class="b-pri b-ancho" id="bSubir">Subir el justificante</button>' +
           '<div class="hint" style="margin-top:8px;text-align:center">Vale una foto, una captura o el PDF (máximo 5 MB).</div>' +
-          '<input type="file" id="fSubir" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden></div>') +
-      '<p class="pago-adios">Gracias por vuestra estancia. ¡Hasta pronto!</p>';
+          SUBIR + '</div>';
+    enlazarLiq(); enlazarSubir();
+  }
+  function enlazarLiq() {
+    var L = INFO.liquidacion;
     if (L) {
       $('#bVer').onclick = function () { var c = $('#liq'); c.hidden = !c.hidden; this.textContent = c.hidden ? 'Ver la liquidación' : 'Ocultar'; this.setAttribute('aria-expanded', String(!c.hidden)); };
       $('#bPdf').onclick = function () {
@@ -72,7 +99,6 @@
           .then(function () { b.disabled = false; b.textContent = 'Descargar PDF'; });
       };
     }
-    if ($('#bSubir')) enlazarSubir();
   }
   function dato(t, v, cls) {
     return v ? '<div class="pago-dato"><div><small>' + t + '</small><b' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(v) + '</b></div><button type="button" class="b-copiar" data-copiar="' + esc(cls === 'iban' ? String(v).replace(/\s+/g, '') : v) + '" aria-label="Copiar: ' + t + '">Copiar</button></div>' : '';
@@ -87,12 +113,13 @@
       if (!tipo) return toast('Solo se admiten archivos PDF, JPG o PNG.', true);
       if (f.size > 5 * 1024 * 1024) return toast('El archivo supera el máximo de 5 MB.', true);
       function mal(m) { b.disabled = false; b.textContent = orig; toast(m, true); }
+      if (terminado()) toast('Subiendo el justificante…');
       b.disabled = true; b.textContent = 'Subiendo…';
       var rd = new FileReader();
       rd.onerror = function () { mal('No se pudo leer el archivo.'); };
       rd.onload = function () {
         DB.adjuntarComprobantePago(TOKEN, { tipo: tipo, base64: String(rd.result || '').replace(/^data:[^;]*;base64,/, '') })
-          .then(function (r) { INFO.pago.comprobanteEl = r.comprobanteEl; pintar(); toast('Justificante recibido. ¡Gracias!'); window.scrollTo(0, 0); $('#boxSubir').scrollIntoView({ block: 'center' }); })
+          .then(function (r) { var otra = terminado(); INFO.pago.comprobanteEl = r.comprobanteEl; pantallaFinal(); if (otra) toast('Justificante cambiado'); })
           .catch(function (e) { mal(e.message || 'No se pudo enviar el justificante.'); });
       };
       rd.readAsDataURL(f);
@@ -105,7 +132,8 @@
     INFO = d;
     if (!d.abierto) return mensaje('Enlace no disponible', d.motivo || 'Para cualquier cosa, contactad con la Casa.', d.casa);
     $('#fgGrupo').textContent = d.reserva.grupo + ' · ' + legible(d.reserva.entrada) + (d.reserva.entrada === d.reserva.salida ? '' : ' a ' + legible(d.reserva.salida));
+    if (terminado()) return pantallaFinal();
     pintar();
-    if (!d.cobrado && !d.pago.comprobanteEl && !(d.pago.importe != null && d.pago.importe <= 0) && !guiaVista()) verGuia(recordarGuia);
+    if (!guiaVista()) verGuia(recordarGuia);
   }).catch(function (e) { mensaje(e.codigo === 'ENLACE' ? 'Enlace no válido' : 'No se pudo abrir', e.message || 'Intentadlo de nuevo más tarde.'); });
 })();

@@ -86,7 +86,38 @@
 .pago-dato small { display: block; font-size: 13px; color: #5F5550; } .pago-dato b { overflow-wrap: anywhere; }
 .pago-dato .iban { font-size: clamp(13px, 3.7vw, 17px); }
 .pago-dato .b-copiar { min-height: 44px; min-width: 92px; padding: 5px 6px; font-size: 15px; }
-.pago-adios { margin: 22px 0 10px; text-align: center; font-family: Georgia, "Times New Roman", serif; font-size: 18px; color: #85200C; }
+
+/* 2.24.0 · Pantalla final del pago y cuestionario de opinión */
+.b-pri.b-ancho { flex: none; min-height: 54px; font-size: 18px; } .b-sec.b-ancho { flex: none; }
+.pago-fin { padding: 22px 6px 6px; } .pago-fin h1, .op-fin h1 { margin: 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(25px, 7.4vw, 32px); line-height: 1.15; color: #85200C; }
+.pago-fin p, .op-fin p { margin: 10px 0 0; font-size: 17px; line-height: 1.45; } .op-fin .hint { font-size: 15px; }
+.pago-op { padding: 18px 16px 14px; background: #F7E6C8; border-color: #E8CF9C; text-align: center; }
+.pago-op h2 { font-size: 24px; color: #85200C; } .pago-op p { margin: 4px 0 14px; font-size: 16px; } .pago-op .hint { margin: 10px 0 0; font-size: 14px; }
+.pago-mas { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 18px; }
+.pago-mas button { min-height: 44px; border: 0; background: none; padding: 0 4px; font: 15px Arial, Helvetica, sans-serif; color: #6A5650; text-decoration: underline; cursor: pointer; }
+.op-fin { padding: 34px 12px 0; } .op-fin .grac-escena { margin-top: 34px; border-radius: 14px; }
+@media (max-height: 760px) { .op-fin .grac-escena { display: block; } }
+.op { display: flex; flex-direction: column; gap: 10px; }
+.op h1 { margin: 12px 4px 0; font-family: Georgia, "Times New Roman", serif; font-size: clamp(26px, 8vw, 33px); line-height: 1.15; color: #85200C; }
+.op h1:focus, .pago-fin h1:focus, .op-fin h1:focus { outline: none; }
+.op-sub { margin: 0 4px 6px; font-size: 16px; line-height: 1.35; color: #6A5650; }
+.op-barra { height: 6px; border-radius: 3px; background: #E9E1D8; overflow: hidden; } .op-barra i { display: block; height: 6px; background: #D9962E; }
+.op-b { min-height: 46px; border: 2px solid #CDBDB2; border-radius: 10px; background: #fff; color: #3A2A26; padding: 4px 6px; font: 700 16px Arial, Helvetica, sans-serif; cursor: pointer; }
+.op-b[aria-pressed="true"] { border-color: #85200C; background: #85200C; color: #fff; }
+.op-b:focus-visible, .op-todo:focus-visible { outline: 3px solid #D9962E; outline-offset: 2px; }
+.op-caras { display: flex; flex-direction: column; gap: 10px; }
+.op-cara { display: flex; align-items: center; gap: 16px; min-height: 68px; border-color: #E0D5CB; border-radius: 16px; padding: 8px 16px; font-size: 20px; text-align: left; }
+.op-cara[aria-pressed="true"] { background: #F3DDD5; color: #3A2A26; }
+.op-todo { min-height: 50px; border: 2px solid #3F6B45; border-radius: 12px; background: #E6EFE0; color: #2F5435; font: 700 17px Arial, Helvetica, sans-serif; cursor: pointer; }
+.op-area { background: #fff; border-radius: 14px; padding: 11px 12px 12px; } .op-area > b { font-size: 17px; }
+.op-tres { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; } .op-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.op-grande .op-b { min-height: 60px; font-size: 19px; }
+.op-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .op-chip { border-radius: 23px; padding: 0 16px; font-weight: 400; }
+.op-lab { margin: 14px 4px 0; font-size: 18px; font-weight: 700; line-height: 1.3; } .op-lab small { display: block; font-size: 15px; font-weight: 400; color: #6A5650; }
+.op textarea { min-height: 104px; border: 2px solid #CDBDB2; border-radius: 12px; }
+.op-llamar { margin-top: 6px; border-radius: 14px; background: #EADFEB; padding: 16px; } .op-llamar b { font-size: 18px; line-height: 1.3; } .op-llamar .op-b { min-height: 50px; }
+.op-pie { position: sticky; bottom: 0; display: flex; gap: 10px; margin: 8px -12px 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #E0D9CF; }
+.op-pie button { height: 54px; border-radius: 12px; font-size: 18px; font-weight: 700; cursor: pointer; }
 
 /* 2.15.0 · Infografía previa «¿Qué os toca hacer?» */
 .guia { position: fixed; inset: 0; z-index: 50; background: #FAF7F4; display: flex; flex-direction: column; }
