@@ -9,7 +9,7 @@
   var TOKEN = decodeURIComponent((location.hash || '').replace(/^#/, ''));
   var $ = function (s) { return document.querySelector(s); };
   var vista = $('#fgVista'), pie = $('#fgPie');
-  var INFO = null, trazos = [], ED = null, avisoVisto = false;
+  var INFO = null, trazos = [], ED = null;
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function legible(t) { var p = String(t).slice(0, 10).split('-'); return p[2] + '/' + p[1] + '/' + p[0]; }
@@ -52,7 +52,8 @@
     // 2.5.3: si el grupo aún no envió el formulario, puede poner sus personas y quitar comidas
     if (d.editable) ED = { pax: Object.assign({ adultos: 0, ninos: 0, bebes: 0 }, d.editable.pax), quitadas: {} };
     if (ED) (d.editable.quitadas || []).forEach(function (k) { ED.quitadas[k] = true; });
-    if (guiaVista()) pintar(); else verGuia(function () { recordarGuia(); pintar(); });  // 2.15.0
+    function empezar() { pintar(); avisoInicial(); }  // 2.20.0
+    if (guiaVista()) empezar(); else verGuia(function () { recordarGuia(); empezar(); });  // 2.15.0
   }).catch(function (e) {
     mensaje(e.codigo === 'ENLACE' ? 'Enlace no válido' : 'No se pudo abrir', e.message || 'Inténtelo de nuevo más tarde.');
   });
@@ -239,7 +240,7 @@
       '<div class="pre-fila pre-total"><span><b>Total previsto' + (notaEsp ? '*' : '') + '</b></span><b>' + eur(R.total) + '</b></div>' + // 2.7.1
       '<div class="pre-fila"><span>Total por persona' + (R.pagantes !== totalPax(p) ? ' <span class="hint">(entre ' + R.pagantes + ' que pagan)</span>' : '') + '</span><b>' + (R.pagantes ? eur(R.porPersona) : '—') + '</b></div>' +
       (notaEsp ? '<div class="hint" style="margin:4px 0 0">' + esc(notaEsp) + '</div>' : '') + // 2.7.1
-      '<div class="hint" style="margin:4px 0 6px">' + (enDoc || INFO.firmado ? 'Los cambios posteriores se ajustan en la liquidación.' : 'Al aceptarlo, este será el presupuesto de su reserva. Los cambios posteriores se ajustan en la liquidación.') + (p.bebes ? ' Los bebés (0 a ' + esc(R.gratisHasta || 4) + ' años) no pagan.' : '') + '</div>'; // 2.7.1
+      '<div class="hint" style="margin:4px 0 6px">' + (enDoc || INFO.firmado ? 'Los cambios posteriores se ajustan en la liquidación.' : 'Es una valoración inicial. El importe definitivo será el de la liquidación.') + (p.bebes ? ' Los bebés (0 a ' + esc(R.gratisHasta || 4) + ' años) no pagan.' : '') + '</div>'; // 2.7.1
   }
   function stepper(k, v, tit) {
     var et = tit.replace(/<[^>]+>/g, '').replace(/"/g, '');
@@ -294,12 +295,15 @@
     var c = $('#cPre'); if (!c) return;
     c.outerHTML = presupuesto(); enlazarPresupuesto();
   }
-  function avisoEstimacion() {
-    if (avisoVisto) return; avisoVisto = true;
+  /** 2.20.0: para qué es la página, después de la imagen y antes de los datos. Sustituye al aviso que salía al cambiar las personas. */
+  function avisoInicial() {
     var m = document.createElement('div'); m.className = 'fg-modal';
-    m.innerHTML = '<div class="fg-modal-caja"><p><b>Presupuesto según sus datos.</b></p><p>Al aceptarlo, será el presupuesto de su reserva. Los cambios posteriores se ajustan en la liquidación.</p><button type="button" class="b-pri">Entendido</button></div>';  // 2.8.0
+    m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'avIniTit');
+    m.innerHTML = '<div class="fg-modal-caja"><p id="avIniTit" style="font-size:18px"><b>Antes de empezar</b></p><p>Este formulario sirve para <b>confirmar vuestra reserva</b>.</p>' +
+      '<p>El importe es una <b>valoración inicial, no vinculante</b>: el definitivo será el de la liquidación, según lo que uséis.</p><button type="button" class="b-pri">Entendido</button></div>';
     document.body.appendChild(m);
     m.querySelector('button').onclick = function () { m.remove(); };
+    m.querySelector('button').focus({ preventScroll: true });
   }
   /** 2.6.11: ventana de confirmación (botón / Volver). */
   function preguntar(texto, boton, si) {
@@ -311,14 +315,14 @@
   }
   function enlazarPresupuesto() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-px]'), function (b) {
-      b.onclick = function () { var k = b.dataset.px; ED.tocado = true; ED.pax[k] = Math.max(0, Math.min(999, (ED.pax[k] || 0) + (+b.dataset.d))); repintarPresupuesto(); avisoEstimacion(); };
+      b.onclick = function () { var k = b.dataset.px; ED.tocado = true; ED.pax[k] = Math.max(0, Math.min(999, (ED.pax[k] || 0) + (+b.dataset.d))); repintarPresupuesto(); };
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-pmen]'), function (b) {  // 2.6.11
       b.onclick = function () {
         if (b.dataset.pmen === 'si') { ED.menores = true; return repintarPresupuesto(); }
         if (!ED.pax.ninos && !ED.pax.bebes) { ED.menores = false; return repintarPresupuesto(); }
         preguntar('Se pondrán a 0 los niños y los bebés. ¿Seguro?', 'Poner a 0', function () {
-          ED.tocado = true; ED.pax.ninos = 0; ED.pax.bebes = 0; ED.menores = false; repintarPresupuesto(); avisoEstimacion();
+          ED.tocado = true; ED.pax.ninos = 0; ED.pax.bebes = 0; ED.menores = false; repintarPresupuesto();
         });
       };
     });

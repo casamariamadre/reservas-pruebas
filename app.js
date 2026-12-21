@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.19.1'; // 2.19.1
-  var VERSION_FECHA = '20/12/2026'; // 2.18.1
+  var VERSION = '2.20.0'; // 2.20.0
+  var VERSION_FECHA = '21/12/2026'; // 2.20.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -1035,6 +1035,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   /** 2.18.0: «Validar»: una sola confirmación, copia fija con versión y marca de enviado. tipoDoc: presupuesto | actualizado | liquidacion. */
   function validarHoja(r, tipoDoc, descontar) {
     if (S.sinConexion) return toast('Sin conexión.', true);
+    if (tipoDoc !== 'liquidacion' && !(Number(r.personas) > 0) && !(r.servicios || []).some(function (x) { return x.adultos > 0 || x.ninos > 0; }))  // 2.20.0
+      return toast('Falta el número de personas: ponlo en «Corregir servicios» antes de validar.', true);
     var liq = tipoDoc === 'liquidacion', d = hojaViva(r, tipoDoc, descontar), total = DOCS.aPagar(d), pc = precioCerrado(r);
     var ninos = (r.servicios || []).some(function (x) { return x.servicio === 'Noche' && x.ninos > 0; });
     function fila(a, b) { return '<div class="dato"><span>' + a + '</span><span><b>' + b + '</b></span></div>'; }
@@ -1145,7 +1147,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (!sinFz) {
       var fechaFirma = (fi && fi.firmadoEl) || (papel.enviado && papel.b ? papel.b.fecha : '');
       var mas7 = firmado && !fz.pagada && !tieneComp && fechaFirma && diasDesde(fechaFirma, hoy) >= 7;
-      var comp = { txt: 'Ver comprobante', fn: function () { verComprobante(r); } }, rec = { txt: 'Recordar la fianza', fn: function () { recordarSenal(r); } }, pag = { txt: 'Marcar fianza pagada', tipo: 'fianza_pagada' };
+      var comp = { txt: 'Ver comprobante', fn: function () { verComprobante(r); } }, rec = { txt: 'Recordar la fianza', fn: function () { recordarSenal(r); } }, pag = conf ? { txt: 'Marcar fianza pagada', tipo: 'fianza_pagada' } : { txt: 'Fianza recibida: confirmar la reserva', fn: function () { fianzaYConfirmar(r); } };  // 2.20.0: un solo botón
       P.push(fz.pagada ? { id: 'fianza', t: 'Fianza', e: 'ok', txt: 'Pagada', cq: fz.b ? cuandoQuien(fz.b) : '', mas: (tieneComp ? [comp] : []).concat([{ txt: 'Deshacer: fianza', tipo: 'fianza_pendiente' }]) }
         : tieneComp ? { id: 'fianza', t: 'Fianza', e: 'aviso', comprobar: true, txt: 'Comprobante recibido · comprobar', cq: fi.comprobanteEl ? fechaCorta(fi.comprobanteEl) + ' · Grupo' : '', main: pag, ver: [comp], mas: [rec], sig: 'Comprobar la fianza' }
         : mas7 ? { id: 'fianza', t: 'Fianza', e: 'aviso', txt: 'Pendiente · más de 7 días', cq: '', main: rec, ver: [pag], sig: 'Recordar la fianza', sigFn: rec.fn }
@@ -1227,6 +1229,18 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     confirmar(falta + '¿Confirmar la reserva de <b>' + esc(r.grupo) + '</b>?', 'Confirmar la reserva').then(function (ok) {
       var x = reserva(r.id);
       if (ok && x && x.estado === 'Provisional') anotar(x, 'reserva_confirmada', '');
+    });
+  }
+
+  /** 2.20.0: un solo botón: marca la fianza como pagada y confirma la reserva. Quedan las dos anotaciones. */
+  function fianzaYConfirmar(r) {
+    if (S.sinConexion) return toast('Sin conexión.', true);
+    var imp = importeFianza(r);
+    confirmar((!diaNuevo(r) && !esAceptada(r) ? '<b>El grupo aún no ha firmado las condiciones.</b> ' : '') + '¿Has visto en el banco la fianza' + (imp ? ' de <b>' + euros(imp) + '</b>' : '') + '? Se marcará como pagada y la reserva de <b>' + esc(r.grupo) + '</b> quedará confirmada.', 'Sí, confirmar').then(function (ok) {
+      var x = reserva(r.id); if (!ok || !x) return;
+      if (!senalPagada(x).pagada) anotar(x, 'fianza_pagada', '');
+      x = reserva(r.id);
+      if (x && x.estado === 'Provisional') anotar(x, 'reserva_confirmada', '');
     });
   }
 
@@ -1677,6 +1691,31 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   }
 
   // ---------------- Formulario ----------------
+  function personasOk(v) { return /^\d{1,3}$/.test(String(v == null ? '' : v).trim()) && Number(v) > 0; }
+  /** 2.20.0: mínimo de personas para crear una reserva (Administración › Datos de la casa; 10 mientras no llegue el ajuste). */
+  function minPersonas() { var n = cfgNum('reserva.min_personas'); return n == null ? 10 : Math.max(1, Math.floor(n)); }
+  /** 2.20.0: «¿Cuántas personas serán?», antes de empezar una reserva. Sin un número no se sigue. */
+  function pedirPersonas(alSeguir, alBloqueo, alVolver) {
+    var min = minPersonas();
+    modal('<h2 style="margin:0 0 6px">¿Cuántas personas serán?</h2><p class="sub" style="margin:0 0 12px">Vale un número aproximado. Se confirma más adelante.' + (min > 1 ? ' <b>Mínimo: ' + min + ' personas.</b>' : '') + '</p>' +
+      '<label class="campo"><span>Personas</span><input class="entrada" id="ppN" type="number" inputmode="numeric" min="' + min + '" max="999" autocomplete="off"></label>' +
+      '<p class="error-txt" id="ppErr" role="status" style="margin:6px 0 0"></p>' +
+      '<p class="sub" style="margin:10px 0 14px">Si aún no lo saben, que lo consulten y vuelvan a llamar: sin un número no se puede hacer la reserva.</p>' +
+      '<div class="fila-btns"><button type="button" class="btn borde" data-r="0">Volver</button><button type="button" class="btn" data-r="1" id="ppSi" disabled>Continuar</button></div>' +
+      '<p style="margin:14px 0 0;text-align:center"><button type="button" class="enlace" data-r="b" style="min-height:44px">Es un bloqueo o descanso de la Casa</button></p>');
+    var m = $('#modal'), n = $('#ppN');
+    function vale() { min = minPersonas(); return personasOk(n.value) && Number(n.value) >= min; }  // por si los ajustes llegan con la ventana abierta
+    function seguir() { if (!vale()) return; m.hidden = true; alSeguir(Number(n.value)); }
+    n.oninput = function () { $('#ppSi').disabled = !vale(); $('#ppErr').textContent = ''; };
+    n.onblur = function () { $('#ppErr').textContent = personasOk(n.value) && !vale() ? 'El mínimo para reservar es de ' + min + ' personas.' : ''; };
+    n.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); seguir(); } };
+    m.onclick = function (e) {  // tocar fuera no la cierra
+      var b = e.target.closest('[data-r]'); if (!b) return;
+      if (b.dataset.r === '1') return seguir();
+      m.hidden = true; if (b.dataset.r === 'b') alBloqueo(); else alVolver();
+    };
+    n.focus();
+  }
   function pintarFormulario(id, q) {
     q = q || {};
     var aj = (S.datos && S.datos.ajustes) || {};
@@ -1744,7 +1783,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         '<div class="dos" id="fPrecioImp" style="margin-top:8px" hidden><label class="campo"><span>Por adulto y noche (€) *</span><input class="entrada" id="fPcA" inputmode="decimal" maxlength="12" value="' + esc(f.precioAdulto || '') + '"></label>' +
         '<label class="campo"><span>Por niño y noche (€)</span><input class="entrada" id="fPcN" inputmode="decimal" maxlength="12" placeholder="Si hay niños" value="' + esc(f.precioNino || '') + '"></label></div></div>') +
       '<div id="fComidasBloque" style="margin-top:12px"><label class="campo"><span>¿Necesitan comidas?</span></label><div class="segmento" id="fComidas"><button type="button" data-c="No">No</button><button type="button" data-c="Sí">Sí</button></div><p class="sub" id="fComidasAyuda" style="margin:6px 0 0"></p></div>' +
-      '<label class="campo" id="fPersBloque" style="margin-top:12px"><span>Personas (total del grupo)</span><input class="entrada" id="fPers" type="number" inputmode="numeric" min="0" value="' + esc(f.personas || '') + '" placeholder="Si se deja vacío, se cuentan las de las habitaciones"></label>' +
+      '<label class="campo" id="fPersBloque" style="margin-top:12px"><span>Personas (total del grupo) *</span><input class="entrada" id="fPers" type="number" inputmode="numeric" min="1" max="999" value="' + esc(f.personas || '') + '" placeholder="Aproximadas"></label>' +
       '<label class="campo" style="margin-top:12px"><span>Observaciones</span><textarea class="entrada" id="fObs" maxlength="500" placeholder="Notas, peticiones… (más adelante: alergias y dietas)">' + esc(f.observaciones) + '</textarea></label>' +
       '</div>' +
       '<div class="tarjeta" id="fHabsBloque"><h2>Habitaciones</h2><p class="sub" style="margin-top:-6px">Personas que pernoctan en cada habitación.</p>' +
@@ -1860,7 +1899,6 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       $('#fLblEnt').textContent = bloq ? 'Desde *' : 'Entrada *'; $('#fLblSal').textContent = bloq ? 'Hasta *' : 'Salida *';
       $('#fTipoAyuda').textContent = tipoSel === 'Alojamiento' ? 'Grupo que pernocta en la casa.' :
         tipoSel === 'Día / sala' ? 'Evento sin alojamiento (no usa habitaciones).' : 'Días en que la casa no se reserva: descanso, obras, etc.';
-      $('#fPers').placeholder = tipoSel === 'Alojamiento' ? 'Si se deja vacío, se cuentan las de las habitaciones' : 'Opcional';
       pintaTotal(); revisarContacto();
     }
     $('#fTipo').onclick = function (e) { var b = e.target.closest('button'); if (b) { tipoSel = b.dataset.t; pintaTipo(); guardarBorrador(); } };
@@ -1870,7 +1908,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       $$('#fFianza button').forEach(function (b) { b.classList.toggle('activo', b.dataset.f === pagaFianza); });
       var imp = cfgNum('contrato.senal');
       $('#fFianzaAyuda').textContent = pagaFianza === 'No' ? 'No paga fianza: cuando el grupo acepte las condiciones, la confirmas tú.'
-        : 'Fianza' + (imp ? ' de ' + euros(imp) : '') + ': al verla pagada, la marcas y confirmas tú la reserva. Se descuenta en la liquidación o se devuelve.';
+        : 'Fianza' + (imp ? ' de ' + euros(imp) : '') + ': al verla en el banco, un solo botón la marca y confirma la reserva. Se descuenta en la liquidación o se devuelve.';
     }
     $('#fFianza').onclick = function (e) { var b = e.target.closest('button'); if (b) { pagaFianza = b.dataset.f; pintaFianza(); guardarBorrador(); } };
     // 2.17.0: precio cerrado
@@ -1973,11 +2011,21 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 
     pintaTipo(); pintaEstado(); pintaFianza(); pintaPrecio(); pintaComidas(); pintaHabs(); revisarContacto();
     if (f.entrada) revisarFechas();
+    // 2.20.0: lo primero de una reserva nueva es el número de personas
+    if (!r && tipoSel !== 'Bloqueo' && !(personasOk(f.personas) && Number(f.personas) >= minPersonas())) pedirPersonas(function (n) { $('#fPers').value = n; pintaTotal(); guardarBorrador(); },
+      function () { tipoSel = 'Bloqueo'; pintaTipo(); guardarBorrador(); },
+      function () { lsDel(claveBorrador); S.hayCambios = null; reemplazar(destVolver); });
 
     $('#fGuardar').onclick = function () {
       if (S.sinConexion) return toast('Sin conexión: no se puede guardar ahora.', true);
       var d = leer();
       if (!d.grupo && tipoSel !== 'Bloqueo') { $('#fGrupo').focus(); return toast('Indica el nombre del grupo.', true); }
+      // 2.20.0: sin un número de personas no hay reserva. Las antiguas que se guardaron sin él se pueden seguir editando.
+      if (tipoSel !== 'Bloqueo' && !personasOk(d.personas) && !(r && tipo(r) !== 'Bloqueo' && !(Number(r.personas) > 0) && !d.personas)) {
+        $('#fPers').focus(); return toast('Indica cuántas personas serán, aunque sea aproximado.', true);
+      }
+      // el mínimo se pide al crear; una reserva ya hecha puede bajar si el grupo se queda en menos
+      if (!r && tipoSel !== 'Bloqueo' && Number(d.personas) < minPersonas()) { $('#fPers').focus(); return toast('El mínimo para reservar es de ' + minPersonas() + ' personas. Se cambia en Administración.', true); }
       if (!d.entrada || !d.salida) return toast('Indica las fechas.', true);
       if (!revisarFechas()) { $('#fEnt').scrollIntoView({ block: 'center' }); return toast($('#fFechasErr').textContent, true); }
       if (d.precioCerrado === 'Sí') {  // 2.17.0
@@ -2606,7 +2654,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         if (b.dataset.r === 'wa') { preguntar('enlace_whatsapp'); window.open('https://wa.me/' + telWhatsApp(r.telefono) + '?text=' + encodeURIComponent(txt), '_blank', 'noopener'); return; }
         if (b.dataset.r === 'mail') {
           preguntar('enlace_correo');
-          location.href = 'mailto:' + encodeURIComponent(r.email || '').replace(/%40/g, '@') + '?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(txt);
+          location.href = 'mailto:' + encodeURIComponent(r.email || '').replace(/%40/g, '@') + '?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(txt.replace(/la imagen o el enlace/g, 'el enlace'));  // 2.20.0: en el correo no sale la imagen
           return;
         }
         if (b.dataset.r === 'copiar') {
