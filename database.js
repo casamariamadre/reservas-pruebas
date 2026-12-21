@@ -94,6 +94,7 @@
     verDocumento: async function (eid) { return llamar('emisionVer', { eid: eid }); },
     archivarDatos: async function (ids) { return llamar('archivarDatos', { ids: ids || [] }); },
     completarAceptados: async function () { return llamar('completarAceptados'); },
+    leerPago: async function (enlace) { return llamar('firmaPago', {}, String(enlace || '')); },  // 2.23.0: página del pago
     leerFirma: async function (enlace) { return llamar('firmaLeer', {}, String(enlace || '')); },
     enviarFirma: async function (enlace, datos) { return llamar('firmaEnviar', datos || {}, String(enlace || '')); },
     adjuntarComprobante: async function (enlace, datos) { return llamar('firmaComprobante', datos || {}, String(enlace || '')); },

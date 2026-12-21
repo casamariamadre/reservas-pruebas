@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.22.0'; // 2.22.0
+  var VERSION = '2.23.0'; // 2.23.0
   var VERSION_FECHA = '21/12/2026'; // 2.20.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -996,7 +996,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   /** 2.16.0: enlace del grupo para subir el justificante (vacío si no tiene página o ya se cerró: 90 días desde la salida). */
   function enlacePago(r) {
     var lim = aFecha(r.salida); lim.setDate(lim.getDate() + 90);
-    return r.firma && r.firma.enlace && hoyTxt() <= aTexto(lim) ? r.firma.enlace : '';
+    return r.firma && r.firma.enlace && hoyTxt() <= aTexto(lim) ? r.firma.enlace.replace('firma.html#', 'pago.html#') : '';  // 2.23.0: página propia del pago
   }
   /** 2.16.0: aprobada la liquidación, ¿falta el segundo envío? Las enviadas antes de la 2.16.0 no llevan la marca y no avisan. */
   function faltaEnlacePago(r) {
@@ -2532,7 +2532,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     formulario: { tit: 'enviar el formulario', asunto: 'Formulario', log: null },
     recordar_fianza: { tit: 'recordar la fianza', asunto: 'Recordatorio de la fianza', log: 'senal_recordada' },
     presupuesto_dia: { tit: 'enviar el presupuesto', asunto: 'Presupuesto', nota: 'Descarga el PDF y adjúntalo en el WhatsApp o en el correo.' },  // 2.18.0: Día / sala, sin condiciones ni enlace
-    liquidacion: { tit: 'enviar la liquidación', asunto: 'Liquidación', nota: 'Descarga el PDF y adjúntalo. Este mensaje lleva los datos de pago: envíalo también.' },
+    liquidacion: { tit: 'enviar la liquidación', asunto: 'Liquidación', nota: 'Descarga el PDF y adjúntalo. Este mensaje lleva los datos de pago: envíalo también.', notaEnlace: 'El grupo ve y descarga la liquidación en el enlace: no hace falta adjuntar el PDF.' },
     cancelacion: { tit: 'avisar de la cancelación', asunto: 'Cancelación de la reserva', log: 'cancelacion_avisada' }
   };
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -2545,6 +2545,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   }
   function textoMensaje(r, cual, enlace) {
     var t = cfg('mensaje.' + cual) || (cual === 'presupuesto_dia' ? 'Hola, {responsable}:\n\nOs adjuntamos el presupuesto de vuestra actividad en la Casa María Madre ({fechas}).\n\nUn saludo,\nCasa María Madre' : '');
+    if (cual === 'liquidacion') {  // 2.23.0: sin enlace (grupos de día) va el PDF adjunto; sin nada que pagar, no se pide justificante
+      var emLiq = ultValidada(r, 'liquidacion'), reLiq = /Tocad la imagen o el enlace para ver la liquidación[^\n]*/;
+      if (!enlace) t = t.replace(reLiq, 'Os adjuntamos la liquidación. Podéis pagarla en los {dias_pago} días siguientes en la cuenta {iban}. Cuando hagáis el pago, enviadnos el justificante respondiendo a este mensaje.');
+      else if (emLiq && String(emLiq.importe) !== '' && Number(emLiq.importe) <= 0) t = t.replace(reLiq, 'Tocad la imagen o el enlace para ver la liquidación. No queda nada por pagar:');
+    }
     var tieneHuecoEnlace = /\{enlace\}/.test(t);
     var resp = String(r.responsable || '').trim();
     if (!resp) t = t.replace(/,\s*\{responsable\}/g, '');
@@ -2554,7 +2559,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       dias_pago: cfg('pago.dias_despues') || '5', telefono_casa: cfg('casa.telefono') };
     if (cual === 'formulario' && tipo(r) !== 'Alojamiento') t = t.replace('cuántos sois, si hay alergias y cómo os repartís en las habitaciones', 'cuántos sois y si hay alergias');  // 2.22.0: grupos de día
     t = t.replace(/\{([a-z_]+)\}/g, function (m, k) { return Object.prototype.hasOwnProperty.call(v, k) ? v[k] : m; });
-    if (!enlace && cual === 'liquidacion') t += '\n\nCuando hagáis el pago, enviadnos el justificante respondiendo a este mensaje.';  // 2.16.0
+    if (!enlace && cual === 'liquidacion' && !/justificante/.test(t)) t += '\n\nCuando hagáis el pago, enviadnos el justificante respondiendo a este mensaje.';  // 2.16.0
     if (enlace && !tieneHuecoEnlace && t.indexOf(enlace) < 0) {
       if (cual === 'liquidacion') t += '\n\nPueden enviarnos el justificante del pago en este enlace:\n' + enlace;
       else t += '\n\n' + enlace;  // por si el texto de Administración no lleva {enlace}
@@ -2585,7 +2590,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var asunto = M.asunto + ' · Casa María Madre · ' + (r.grupo || '');
     modal('<div style="font-size:14px;color:#6F6560;margin-bottom:6px">Enviar al grupo · <b>' + esc(r.grupo || '') + '</b></div>' +
       '<div style="background:#F6E9E4;color:#85200C;border-radius:12px;padding:10px 14px;font-weight:700">Mensaje: ' + esc(M.tit) + '</div>' +
-      (M.nota ? '<p class="sub" style="margin:6px 0 0"><b>' + esc(M.nota) + '</b></p>' : '') +
+      (M.nota ? '<p class="sub" style="margin:6px 0 0"><b>' + esc(enlace && M.notaEnlace || M.nota) + '</b></p>' : '') +
       '<label class="sub" for="msjTxt" style="display:block;margin:8px 0 4px">Texto (puedes cambiarlo antes de enviar)</label>' +
       '<textarea class="entrada" id="msjTxt" style="min-height:240px;line-height:1.45;font-family:inherit">' + esc(textoMensaje(r, cual, enlace)) + '</textarea>' +
       '<p class="sub" style="margin:6px 0 0;font-size:13px">Los textos base se cambian en Ajustes › Administración › Mensajes al grupo.</p>' +
