@@ -50,6 +50,19 @@
   .hd-fin { break-inside: avoid; }
 }
 
+/* 2.22.0 · Infografía del formulario */
+.prep .guia-img { display: flex; flex-direction: column; }
+.prep-cab { background: #DCE7D3; padding: 4px 20px 0; }
+.prep-cab h1 { margin: 10px auto 8px; max-width: 420px; font-family: Georgia, "Times New Roman", serif; font-size: clamp(27px, 8vw, 33px); line-height: 1.14; color: #85200C; }
+.prep-casa { display: block; width: min(270px, 62vw); height: auto; margin: 0 auto -8px; }
+.prep-filas { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; width: 100%; max-width: 460px; margin: 0 auto; padding: 18px 20px 14px; box-sizing: border-box; }
+.prep-fila { display: grid; grid-template-columns: minmax(0, 1fr) 30px minmax(0, 1fr); align-items: center; text-align: center; }
+.prep-fila b { background: #EADFEB; border: 2px solid #EADFEB; border-radius: 12px; padding: 13px 6px; font-size: 18px; color: #6E4370; }
+.prep-fila b.ok { background: #fff; border-color: #BFD3B1; color: #3F6B45; }
+.prep-tit { font-size: 15px; font-weight: 700; color: #6A5650; }
+.prep-filas p { margin: 2px 0 0; font-size: 16px; line-height: 1.35; color: #6A5650; }
+@media (max-height: 700px) { .prep-casa { width: 170px; } .prep-filas { gap: 8px; } .prep-fila b { padding: 9px 6px; } }
+
 /* 2.15.0 · Infografía previa «¿Qué os toca hacer?» */
 .guia { position: fixed; inset: 0; z-index: 50; background: #FAF7F4; display: flex; flex-direction: column; }
 .guia-img { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-top: env(safe-area-inset-top, 0px); text-align: center; }

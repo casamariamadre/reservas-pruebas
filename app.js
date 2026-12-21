@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.21.0'; // 2.21.0
+  var VERSION = '2.22.0'; // 2.22.0
   var VERSION_FECHA = '21/12/2026'; // 2.20.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -2552,6 +2552,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var v = { responsable: resp, grupo: r.grupo || '', fechas: fechasTexto(r), enlace: enlace || '',
       fianza: euros(cfgNum('contrato.senal') != null ? cfgNum('contrato.senal') : 200), iban: cfg('casa.iban'),
       dias_pago: cfg('pago.dias_despues') || '5', telefono_casa: cfg('casa.telefono') };
+    if (cual === 'formulario' && tipo(r) !== 'Alojamiento') t = t.replace('cuántos sois, si hay alergias y cómo os repartís en las habitaciones', 'cuántos sois y si hay alergias');  // 2.22.0: grupos de día
     t = t.replace(/\{([a-z_]+)\}/g, function (m, k) { return Object.prototype.hasOwnProperty.call(v, k) ? v[k] : m; });
     if (!enlace && cual === 'liquidacion') t += '\n\nCuando hagáis el pago, enviadnos el justificante respondiendo a este mensaje.';  // 2.16.0
     if (enlace && !tieneHuecoEnlace && t.indexOf(enlace) < 0) {
@@ -2681,6 +2682,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div class="tarjeta"><h2>Contacto y datos para documentos</h2>' +
       fila('Responsable', c.responsable != null ? c.responsable : '', r.responsable, 'responsable', true) +
       fila('Teléfono', c.telefono, r.telefono, 'teléfono', true) + fila('Correo', c.email, r.email, 'correo', true) +
+      (esAceptada(r) && !hayEntForm && !g.representante && !g.dni ? '<p class="sub" style="margin:8px 0 0;font-size:13px">Representante, DNI y entidad: los de las condiciones firmadas.</p></div>' :  // 2.22.0
       fila('Representante', g.representante, gd.representante || '', null, true) + (r.archivado ? '<div class="dato"><span>DNI</span><span>Archivado</span></div>' : fila('DNI', g.dni, gd.dni || '', 'DNI', true)) +
       '<details class="sv-entidad fr-entidad"' + (hayEntForm ? ' open' : '') + '>' +
         '<summary><span>Datos de la entidad' + (hayEntForm ? '' : ' <span class="falta-ocre">Sin rellenar</span>') + '</span><span class="sv-ent-flecha" aria-hidden="true">›</span></summary>' +
@@ -2688,7 +2690,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           fila('Entidad', g.entidad, gd.entidad || '') + fila('CIF', g.cif, gd.cif || '', 'CIF') +
           fila('Dirección', g.direccion, gd.direccion || '') + fila('Cargo', g.cargo, gd.cargo || '') +
         '</div>' +
-      '</details></div>' +
+      '</details></div>') +
       '<div class="tarjeta"><h2>Servicios y salas</h2><p class="sub" style="margin:-4px 0 8px;font-size:13px">Total de personas en cada servicio' + (p.ninos || p.bebes ? ' (incluidos los de 0 a ' + gratis + '). Al aplicar se reparte: primero los de 0 a ' + gratis + ', luego los niños y el resto, adultos.' : '.') + '</p>' + (dias.length ? dias.map(function (t) {
         return '<div class="dato"><span>' + esc(diaCorto(t)) + '</span><span>' + esc((porSv[t] || []).join(' · ')) + (salas[t] ? '<br><small class="sub">' + esc(salas[t].join(', ')) + '</small>' : '') + '</span></div>';
       }).join('') : '<p class="sub">Sin servicios.</p>') +
@@ -2747,7 +2749,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           } else {
             toast('Formulario aplicado a la reserva');
           }
-          reemplazar(dest);
+          // 2.22.0: si queda alguien sin habitación, se abre el reparto; al guardarlo se vuelve a Gestionar
+          var x = reserva(r.id) || r, noche = (x.servicios || []).reduce(function (m, s) { return s.servicio === 'Noche' ? Math.max(m, (s.adultos || 0) + (s.ninos || 0)) : m; }, 0);  // los de 0 a 4 no ocupan cama
+          var sinCama = tipo(x) === 'Alojamiento' ? noche - pernoctan(x) : 0;
+          if (sinCama > 0 && !(rep && rep.faltan > 0)) toast('Formulario aplicado. ' + (sinCama === 1 ? 'Falta 1 persona' : 'Faltan ' + sinCama + ' personas') + ' por colocar.', false, 'ocre');
+          reemplazar(sinCama > 0 ? 'reparto/' + encodeURIComponent(r.id) + '?desde=gestionar&ap=habitaciones' : dest);
         }).catch(function (e) { toast(e.message, true); }).then(function () { cargando(false); });
       });
     };

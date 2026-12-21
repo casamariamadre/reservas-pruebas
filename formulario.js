@@ -26,18 +26,40 @@
   function precio(k) { var v = aj(k).replace(',', '.'); return v === '' || isNaN(+v) ? null : +v; }
 
   // ---------------- Carga ----------------
-  if (!TOKEN) return mensaje('Falta el enlace', 'Abra el formulario desde el enlace que le envió la Casa.');
+  if (!TOKEN) return mensaje('Falta el enlace', 'Abrid el formulario desde el enlace que os envió la Casa.');
   DB.leerFormulario(TOKEN).then(function (d) {
     INFO = d;
-    if (!d.abierto) return mensaje('Formulario no disponible', d.motivo || 'Para cualquier cambio, contacte con la Casa.');
+    if (!d.abierto) return mensaje('Formulario no disponible', d.motivo || 'Para cualquier cambio, contactad con la Casa.');
     var r = d.reserva;
-    if (!r) return mensaje('Enlace no válido', 'Pida a la Casa un enlace nuevo.');
+    if (!r) return mensaje('Enlace no válido', 'Pedid a la Casa un enlace nuevo.');
     $('#fgGrupo').textContent = r.grupo + ' · ' + legible(r.entrada) + ' a ' + legible(r.salida);
     preparar();
-    pintar();
+    if (INFO.firmado) F.grupo = {};  // 2.22.0: valen los de las condiciones firmadas
+    if (INFO.enviado || guiaVista()) pintar(); else verGuia(function () { recordarGuia(); pintar(); });  // 2.22.0
   }).catch(function (e) {
-    mensaje(e.codigo === 'ENLACE' ? 'Enlace no válido' : 'No se pudo abrir', e.message || 'Inténtelo de nuevo más tarde.');
+    mensaje(e.codigo === 'ENLACE' ? 'Enlace no válido' : 'No se pudo abrir', e.message || 'Intentadlo de nuevo más tarde.');
   });
+
+  // ---------------- 2.22.0 · Infografía «Estamos preparando la Casa para vosotros»: antes del formulario y solo la primera vez ----------------
+  // Se recuerda en el dispositivo, sin guardar el enlace. Con el formulario ya enviado no sale.
+  var CLAVE_GUIA = 'mmp:guiaFormVista', guiaYa = false;
+  function guiaVista() { try { return guiaYa || !!localStorage.getItem(CLAVE_GUIA); } catch (e) { return guiaYa; } }
+  function recordarGuia() { guiaYa = true; try { localStorage.setItem(CLAVE_GUIA, '1'); } catch (e) {} }
+  function verGuia(seguir) {
+    var d = document.createElement('div');
+    d.className = 'guia prep'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'prepTit');
+    d.innerHTML = '<div class="guia-img"><div class="prep-cab"><div class="fg-marca"><img src="icons/icon-192.png" alt=""><span>Casa de Espiritualidad<br><b>María Madre</b></span></div>' +
+      '<h1 id="prepTit">Estamos preparando la Casa para vosotros</h1><img class="prep-casa" src="img/casa.svg" width="212" height="124" alt=""></div>' +
+      '<div class="prep-filas"><div class="prep-fila prep-tit"><span>Si nos decís…</span><i></i><span>preparamos…</span></div>' +
+      [['las horas', 'la bienvenida'], ['cuántos sois', 'la mesa'], ['las alergias', 'los menús']].concat(aloj() ? [['cómo dormís', 'las camas']] : []).map(function (x) {
+        return '<div class="prep-fila"><b>' + x[0] + '</b><i aria-hidden="true"><svg width="30" height="20" viewBox="0 0 30 20" fill="none" stroke="#A48D82" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 10 H24 M18 4 L24 10 L18 16"/></svg></i><b class="ok">' + x[1] + '</b></div>';
+      }).join('') + '<p>Podéis corregirlo hasta el día de entrada.</p></div></div>' +
+      '<div class="guia-pie"><button type="button" class="b-pri">Contádnoslo</button></div>';
+    var b = d.querySelector('button');
+    b.onclick = function () { d.remove(); document.body.classList.remove('con-guia'); seguir(); };
+    document.body.classList.add('con-guia'); document.body.appendChild(d);
+    b.focus({ preventScroll: true });
+  }
 
   function mensaje(tit, txt) {
     $('#fgBarra').hidden = true; pie.hidden = true; $('#fgPaso').textContent = '';
@@ -92,13 +114,13 @@
     var r = INFO.reserva, h = F.horas;
     return horaOk(h.entrada) && horaOk(h.salida) && (r.salida + 'T' + h.salida) > (r.entrada + 'T' + h.entrada);
   }
-  var avisoHorasVisto = false;
+  /** 2.22.0: solo si falta algo; ya no sale al entrar en el paso. */
   function avisoHoras(extra) {
     var m = document.createElement('div'); m.className = 'fg-modal';
     m.innerHTML = '<div class="fg-modal-caja"><p><b>Hora de llegada y de salida</b></p><p>Es <b>totalmente necesario</b> indicar la hora de llegada y la de salida, porque <b>determinan las comidas</b> que se preparan.</p>' +
-      (extra ? '<p>' + esc(extra) + '</p>' : '<p>Revísenlas y confírmenlas, o cámbienlas si no son así.</p>') + '<button type="button" class="b-pri">Entendido</button></div>';
+      '<p>' + esc(extra) + '</p>' + '<button type="button" class="b-pri">Entendido</button></div>';
     document.body.appendChild(m);
-    m.querySelector('button').onclick = function () { m.remove(); var x = $('#hLleg'); if (x && extra) x.focus(); };
+    m.querySelector('button').onclick = function () { m.remove(); var x = $('#hLleg'); if (x) x.focus(); };
   }
   /** 2.7.0: pasos que se ven (sin alojamiento no hay paso de habitaciones). */
   function pasosVisibles() { return aloj() ? [1, 2, 3, 4] : [1, 2, 4]; }
@@ -144,7 +166,7 @@
   function totalPersonas() { return F.personas.adultos + F.personas.ninos + F.personas.bebes; }
   /** Los que necesitan cama (los de 0 a 4 no cuentan para el reparto de habitaciones). */
   function personasCama() { return F.personas.adultos + F.personas.ninos; }
-  var AVISO_BEBES = 'Si tienen alguna necesidad para los bebés, consúltenos.';
+  var AVISO_BEBES = 'Si tenéis alguna necesidad para los bebés, consultadnos.';
   function rellenarServicios(anterior) {
     var pos = serviciosPosibles(), tot = totalPersonas();
     Object.keys(pos).forEach(function (k) { if (anterior == null || F.servMap[k] == null || F.servMap[k] === anterior) F.servMap[k] = tot; });
@@ -168,7 +190,7 @@
     var r = INFO.reserva || {};
     var concepto = 'Fianza – ' + (r.grupo || '') + ' – ' + (r.entrada ? legible(r.entrada) : '');
     return '<div class="card senal-aviso"><div class="card-tit pri">Fianza pendiente</div>' +
-      '<div class="hint" style="margin-bottom:6px">Para que la Casa pueda confirmar la reserva, recuerde abonar la fianza' + (s.enlaceFirma ? ' y adjuntar el comprobante' : '') + ':</div>' +
+      '<div class="hint" style="margin-bottom:6px">Para que la Casa pueda confirmar la reserva, recordad abonar la fianza' + (s.enlaceFirma ? ' y adjuntar el comprobante' : '') + ':</div>' +
       (s.importe ? '<div class="pre-fila"><span>Importe</span><b>' + eur(s.importe) + '</b></div>' : '') +
       (s.iban ? '<div class="pre-fila"><span>Cuenta (IBAN)</span><b class="iban">' + esc(s.iban) + '</b></div>' : '') +
       '<div class="pre-fila"><span>Concepto</span><b>' + esc(concepto) + '</b></div>' +
@@ -190,23 +212,22 @@
       leer();
       if (paso === 2) {  // 2.7.0: horas obligatorias y confirmadas
         if (!horasValidas()) return avisoHoras('La hora de salida debe ser posterior a la de llegada.');
-        if (!F.horasOk) return avisoHoras('Marquen «Confirmo la hora de llegada y la de salida» o cámbienlas.');
+        if (!F.horasOk) return avisoHoras('Marcad «Confirmamos la hora de llegada y la de salida» o cambiadlas.');
       }
       if (paso < 4) { paso = pv[iv + 1]; pintar(); window.scrollTo(0, 0); } else enviar();
     };
     enlazar();
-    if (paso === 2 && !avisoHorasVisto) { avisoHorasVisto = true; avisoHoras(); }
   }
 
   function paso1() {
     var r = INFO.reserva, g = F.grupo, c = F.contacto;
     var hayEnt = !!((g.entidad || '').trim() || (g.cif || '').trim() || (g.direccion || '').trim() || (g.cargo || '').trim());
     return avisoSenal() + avisoCopia() +
-      '<div><h2>Datos del grupo</h2><div class="hint">Los datos en gris ya los tiene la Casa. Revise y complete el resto.</div></div>' +
+      '<div><h2>Datos del grupo</h2><div class="hint">Los datos en gris ya los tiene la Casa. Revisad y completad el resto.</div></div>' +
       '<div class="card">' + campo('cGrupo', 'Grupo', r.grupo, 'text', true) +
       campo('cResp', 'Responsable', c.responsable != null ? c.responsable : (r.responsable || ''), 'text', false, true) +
       campo('cTel', 'Teléfono', c.telefono, 'tel', false, true) +
-      campo('cEmail', 'Correo electrónico', c.email, 'email', false, true) + '</div>' +
+      campo('cEmail', 'Correo electrónico', c.email, 'email', false, true) + '</div>' + (INFO.firmado ? '' :  // 2.22.0: firmadas las condiciones, no se vuelven a pedir
       '<div class="card"><div class="card-tit pri">Para el contrato (opcional)</div>' +
       campo('gRep', 'Representante que firma', g.representante) +
       '<label class="f f-ocre" for="gDni">DNI (recomendado)</label><input id="gDni" class="in-ocre" type="text" autocomplete="off" value="' + esc(g.dni) + '"><div class="ayuda-ocre">Recomendado para el documento</div>' +
@@ -214,7 +235,7 @@
       '<summary><span>Datos de la entidad (opcional) <span class="ocre-av" id="avSinEnt"' + (hayEnt ? ' hidden' : '') + '>Sin rellenar</span></span><span class="ent-flecha" aria-hidden="true">›</span></summary>' +
       '<div class="ent-cuerpo">' +
       campo('gEnt', 'Entidad (nombre legal)', g.entidad) + campo('gCif', 'CIF', g.cif) + campo('gDir', 'Dirección', g.direccion) + campo('gCar', 'Cargo', g.cargo) +
-      '</div></details></div>';
+      '</div></details></div>');
   }
 
   function paso2() {
@@ -238,17 +259,17 @@
       '<div class="hint" style="margin-bottom:6px">Imprescindible: según estas horas se preparan las comidas.</div>' +
       '<div class="horas-fila"><label class="f" for="hLleg">Llegada · ' + corto(rr.entrada) + '</label><input id="hLleg" type="time" value="' + esc(F.horas.entrada) + '"></div>' +
       '<div class="horas-fila"><label class="f" for="hSal">Salida · ' + corto(rr.salida) + '</label><input id="hSal" type="time" value="' + esc(F.horas.salida) + '"></div>' +
-      '<label class="conf-horas"><input type="checkbox" id="hConf"' + (F.horasOk ? ' checked' : '') + '> Confirmo la hora de llegada y la de salida</label></div>' +
+      '<label class="conf-horas"><input type="checkbox" id="hConf"' + (F.horasOk ? ' checked' : '') + '> Confirmamos la hora de llegada y la de salida</label></div>' +
       '<div class="card">' + stepper('adultos', F.personas.adultos, 'Adultos', 'Desde ' + adulto + ' años') +
       '<div style="font-size:14px;margin-top:12px">¿Hay menores de ' + adulto + ' años en el grupo?</div>' +
       '<div class="seg"><button type="button" data-men="no" class="' + (F.menores ? '' : 'on') + '">No</button><button type="button" data-men="si" class="' + (F.menores ? 'on' : '') + '">Sí</button></div>' +
       (F.menores ? stepper('ninos', F.personas.ninos, 'Niños de ' + (+gratis + 1) + ' a ' + (+adulto - 1) + ' años') +
       stepper('bebes', F.personas.bebes, 'Niños de 0 a ' + gratis + ' años', 'Gratis') : '') +
       (F.personas.bebes ? '<div class="hint" style="padding:8px 0 2px">' + AVISO_BEBES + '</div>' : '') + '</div>' +
-      '<div class="card"><div class="card-tit">¿Cuántos en cada servicio?</div><div class="hint" style="margin-bottom:6px">Ya está rellenado con el total de personas según el horario' + (F.personas.bebes ? ', <b>incluidos los niños de 0 a ' + gratis + ' años</b>' : '') + '. Cambie solo lo que no sea así.</div>' +
+      '<div class="card"><div class="card-tit">¿Cuántos en cada servicio?</div><div class="hint" style="margin-bottom:6px">Ya está rellenado con el total de personas según el horario' + (F.personas.bebes ? ', <b>incluidos los niños de 0 a ' + gratis + ' años</b>' : '') + '. Cambiad solo lo que no sea así.</div>' +
       '<div class="tabla-wrap"><table class="g">' + cab + filas + '</table></div></div>' +
-      '<div class="card"><div class="card-tit">Salas</div><div class="hint" style="margin-bottom:6px">Marque los días que necesitan cada espacio.</div><div class="tabla-wrap"><table class="g">' + cab + salas + '</table></div></div>' +
-      '<div class="card"><div class="card-tit">Alergias e intolerancias</div><div class="hint">Para la cocina. Cada persona se indica con una letra (A, B…): no escriba nombres.</div>' +
+      '<div class="card"><div class="card-tit">Salas</div><div class="hint" style="margin-bottom:6px">Marcad los días que necesitáis cada espacio.</div><div class="tabla-wrap"><table class="g">' + cab + salas + '</table></div></div>' +
+      '<div class="card"><div class="card-tit">Alergias e intolerancias</div><div class="hint">Para la cocina. Cada persona se indica con una letra (A, B…): no escribáis nombres.</div>' +
       '<div style="font-size:14px;margin-top:10px">¿Alguna persona del grupo tiene alergias?</div>' +
       '<div class="seg"><button type="button" data-al="no" class="' + (F.hayAlergias === false ? 'on' : '') + '">No</button><button type="button" data-al="si" class="' + (F.hayAlergias ? 'on' : '') + '">Sí</button></div>' +
       (F.hayAlergias ? stepper('nAler', F.alergias.length, 'Personas con alergias', 'Aparece una ficha por persona') + F.alergias.map(fichaAlergia).join('') : '') + '</div>';
@@ -301,20 +322,20 @@
         ? '<div class="err-box fp-rec">' + colocadas + ' de ' + t + ' personas colocadas · sobran ' + (colocadas - t) + '</div>'
         : '<div class="gris-box fp-rec">' + colocadas + ' de ' + t + ' personas colocadas en ' + nHab + ' hab.' + (t > colocadas ? ' · faltan ' + (t - colocadas) : '') + '</div>';
     return '<div class="card plano-card" id="cardPlano">' +
-      '<div class="card-tit pri">Elijan sus habitaciones (opcional)</div>' +
-      '<div class="hint" style="margin-bottom:8px">Toquen una habitación e indiquen cuántos dormirán en ella. Con ✕: no disponibles.</div>' +
+      '<div class="card-tit pri">Elegid vuestras habitaciones (opcional)</div>' +
+      '<div class="hint" style="margin-bottom:8px">Tocad una habitación e indicad cuántos dormiréis en ella. Con ✕: no disponibles.</div>' +
       '<div class="fp-plano"><div class="fp-fila">' + PLANO_SUP.map(celda).join('') + '</div>' +
       '<div class="fp-pasillo">PASILLO</div><div class="fp-fila">' + PLANO_INF.map(celda).join('') + '</div></div>' +
       selHtml + recHtml +
-      '<div class="hint" style="margin-top:6px">Es una propuesta: la Casa la revisa y confirma. Si no eligen, la Casa reparte.</div></div>';
+      '<div class="hint" style="margin-top:6px">Es una propuesta: la Casa la revisa y confirma. Si no elegís, la Casa reparte.</div></div>';
   }
   function paso3() {
-    if (!aloj()) return '<div><h2>Habitaciones</h2></div><div class="card"><p class="hint" style="margin:0">Esta reserva es sin alojamiento: no hace falta indicar habitaciones. Pulse «Siguiente».</p></div>';
+    if (!aloj()) return '<div><h2>Habitaciones</h2></div><div class="card"><p class="hint" style="margin:0">Esta reserva es sin alojamiento: no hace falta indicar habitaciones. Pulsad «Siguiente».</p></div>';
     var h = F.habitaciones;
     return '<div><h2>Habitaciones</h2></div>' +
       '<div id="bloquePlano">' + htmlPlanoGrupo() + '</div>' +
       '<div class="card"><label class="f" for="hObs" style="margin-top:0">Observaciones (opcional)</label>' +
-      '<div class="hint" style="margin-bottom:6px">Indiquen aquí matrimonios, personas con movilidad reducida u otras necesidades.' + (F.personas.bebes ? ' ' + AVISO_BEBES : '') + '</div>' +
+      '<div class="hint" style="margin-bottom:6px">Indicad aquí matrimonios, personas con movilidad reducida u otras necesidades.' + (F.personas.bebes ? ' ' + AVISO_BEBES : '') + '</div>' +
       '<textarea id="hObs" maxlength="300">' + esc(h.observaciones || '') + '</textarea></div>';
   }
 
@@ -406,7 +427,7 @@
       return '<details class="leer"><summary>' + tit + '</summary><div class="leer-txt">' +
         String(txt).split(/\n+/).map(function (pp) { return '<p>' + esc(pp) + '</p>'; }).join('') + '</div></details>';
     }
-    return '<div><h2>Revisar y enviar</h2><div class="hint">Compruebe el resumen. Podrá corregirlo con este mismo enlace hasta el día de entrada.</div></div>' +
+    return '<div><h2>Revisar y enviar</h2><div class="hint">Comprobad el resumen. Podréis corregirlo con este mismo enlace hasta el día de entrada.</div></div>' +
       '<div class="card resumen">' +
       '<b>Llegada:</b> ' + legible(INFO.reserva.entrada) + ' · ' + esc(F.horas.entrada) + '<br><b>Salida:</b> ' + legible(INFO.reserva.salida) + ' · ' + esc(F.horas.salida) + '<br>' +  // 2.7.0
       '<b>Personas:</b> ' + p.adultos + ' adultos' + (p.ninos ? ' · ' + p.ninos + ' niños' : '') + (p.bebes ? ' · ' + p.bebes + ' de 0 a ' + (aj('edad.gratis_hasta') || 4) + ' años' : '') + '<br>' +
@@ -418,10 +439,10 @@
       '</div>' + htmlPresupuesto() +
       // 2.1.0: sin casillas; solo la información básica de protección de datos y un enlace a la completa
       '<div class="card"><div class="card-tit">Protección de datos</div>' +
-      '<div class="hint" style="margin-bottom:4px">' + esc(TX.basico || 'Los datos se usan solo para gestionar su estancia en la Casa.') + '</div>' +
+      '<div class="hint" style="margin-bottom:4px">' + esc(TX.basico || 'Los datos se usan solo para gestionar vuestra estancia en la Casa.') + '</div>' +
       leerMas('Leer la información completa', TX.datos) +
       (TX.autorizacion ? '<div class="hint" style="margin-top:6px">' + esc(TX.autorizacion) + '</div>' : '') + '</div>' +
-      '<div class="hint" style="text-align:center">Al enviar, la Casa recibe los datos y le enviará el presupuesto y las condiciones para aceptarlos.</div>';
+      '<div class="hint" style="text-align:center">' + (INFO.firmado || !aloj() ? 'Al enviar, la Casa recibe los datos y lo prepara todo.' : 'Al enviar, la Casa recibe los datos. Después os enviará el presupuesto y las condiciones para aceptarlos.') + '</div>';
   }
 
   // ---------------- Leer lo escrito ----------------
@@ -429,7 +450,7 @@
   function leer() {
     if (paso === 1) {
       F.contacto.responsable = val('cResp'); F.contacto.telefono = val('cTel'); F.contacto.email = val('cEmail');
-      F.grupo = { entidad: val('gEnt'), cif: val('gCif'), direccion: val('gDir'), representante: val('gRep'), dni: val('gDni'), cargo: val('gCar') };
+      if (!INFO.firmado) F.grupo = { entidad: val('gEnt'), cif: val('gCif'), direccion: val('gDir'), representante: val('gRep'), dni: val('gDni'), cargo: val('gCar') };
     }
     if (paso === 2) {
       if ($('#hLleg')) { F.horas.entrada = $('#hLleg').value; F.horas.salida = $('#hSal').value; }  // 2.7.0
@@ -568,11 +589,11 @@
   function avisoCopia() {
     if (!INFO.enviado) return '';
     var m = marcaLegible(INFO.enviadoEl);
-    return '<div class="card copia-aviso"><div><div class="card-tit pri">Ya nos enviaron este formulario</div><div class="hint">' + (m ? 'Último envío: ' + esc(m) + '. ' : '') + 'Pueden guardar, compartir o imprimir su copia.</div></div>' +
+    return '<div class="card copia-aviso"><div><div class="card-tit pri">Ya nos habéis enviado este formulario</div><div class="hint">' + (m ? 'Último envío: ' + esc(m) + '. ' : '') + 'Podéis guardar, compartir o imprimir vuestra copia.</div></div>' +
       '<button type="button" class="b-copiar" id="bVerCopia">Ver mi copia</button></div>';
   }
   function htmlBotonesCopia() {
-    return '<div class="copia-caja"><div class="card-tit pri">Su copia del formulario</div>' +
+    return '<div class="copia-caja"><div class="card-tit pri">Vuestra copia del formulario</div>' +
       '<div class="copia-btns"><button type="button" id="bPdf" disabled>Guardar PDF</button>' +
       '<button type="button" id="bComp" disabled hidden>Compartir</button>' +
       '<button type="button" id="bImp" disabled>Imprimir</button></div>' +
@@ -581,7 +602,7 @@
   /** Al reabrir el enlace: la copia de lo último que se envió, sin tocar lo que se esté corrigiendo. */
   function verCopia() {
     pantallaLimpia();
-    vista.innerHTML = '<div class="fin copia-vista"><h2>Copia de lo que enviaron</h2>' + htmlBotonesCopia() +
+    vista.innerHTML = '<div class="fin copia-vista"><h2>Copia de lo que enviasteis</h2>' + htmlBotonesCopia() +
       '<button type="button" class="b-sec b-fin" id="bVolverForm">Volver al formulario</button></div>';
     $('#bVolverForm').onclick = function () { copiaN++; document.body.classList.remove('fg-final'); pintar(); window.scrollTo(0, 0); };
     activarCopia(INFO.enviado, marcaLegible(INFO.enviadoEl));
@@ -600,7 +621,7 @@
       crearPdfCopia(html).then(function (blob) {
         if (n !== copiaN) return;
         archivo = new File([blob], nombreCopia(), { type: 'application/pdf' });
-        est.textContent = 'Incluye los datos del grupo: compártanla solo con quien la necesite.';
+        est.textContent = 'Incluye los datos del grupo: compartidla solo con quien la necesite.';
         bP.disabled = false; bP.onclick = guardar;
         bI.disabled = false; bI.onclick = function () { window.open(URL.createObjectURL(archivo), '_blank'); };  // 2.21.0: se imprime el mismo PDF
         var puede = false; try { puede = !!(navigator.share && navigator.canShare && navigator.canShare({ files: [archivo] })); } catch (e) {}
@@ -608,7 +629,7 @@
       }).catch(function (e) {
         console.warn('No se pudo preparar el PDF:', e);
         if (n !== copiaN) return;
-        est.textContent = 'El formulario está enviado, pero no se pudo preparar el PDF. Pueden reintentarlo.';
+        est.textContent = 'El formulario está enviado, pero no se pudo preparar el PDF. Podéis reintentarlo.';
         bP.disabled = false; bP.textContent = 'Reintentar PDF'; bP.onclick = preparar1;
       });
     }
@@ -619,7 +640,7 @@
     }
     function compartir() {
       navigator.share({ files: [archivo], title: 'Formulario · ' + INFO.reserva.grupo }).catch(function (e) {
-        if (e && e.name !== 'AbortError') toast('No se pudo compartir. Use «Guardar PDF».', true);
+        if (e && e.name !== 'AbortError') toast('No se pudo compartir. Usad «Guardar PDF».', true);
       });
     }
     preparar1();
@@ -698,21 +719,21 @@
     datos.diseno = 2; DOCS.cargarPdf().catch(function () {});  // 2.9.0: se adelanta la descarga del programa de PDF
     DB.enviarFormulario(TOKEN, datos).then(function () {
       pantallaLimpia();
-      vista.innerHTML = '<div class="fin"><div class="ic" aria-hidden="true">✓</div><h2>¡Gracias! Formulario enviado</h2>' +
-        '<p class="hint">La Casa ha recibido sus datos. Le enviaremos el presupuesto y las condiciones para aceptarlos.</p>' +
-        '<p class="hint">Si necesita corregir algo, puede volver a abrir este mismo enlace hasta el día de entrada.</p>' +
+      vista.innerHTML = '<div class="fin"><div class="ic" aria-hidden="true">✓</div><h2>¡Gracias!</h2>' +
+        '<p class="hint"><b>Ya tenemos todo para preparar la Casa.</b>' + (INFO.firmado || !aloj() ? '' : ' Os enviaremos el presupuesto y las condiciones para aceptarlos.') + '</p>' +
+        '<p class="hint">Si necesitáis corregir algo, podéis volver a abrir este mismo enlace hasta el día de entrada.</p>' +
         htmlBotonesCopia() +  // 2.9.0
         '<button type="button" class="b-pri b-fin" id="bTerminar">Terminar</button></div>';
       activarCopia(datos, ahoraLegible());
       $('#bTerminar').onclick = function () {
         $('#fgGrupo').textContent = '';
-        vista.innerHTML = '<div class="fin adios"><h2>Gracias, le esperamos pronto.</h2></div>';
+        vista.innerHTML = '<div class="fin adios"><h2>¡Os esperamos!</h2></div>';
         window.scrollTo(0, 0);
       };
       window.scrollTo(0, 0);
     }).catch(function (e) {
       b.disabled = false; b.textContent = 'Enviar a la Casa';
-      toast(e.message || 'No se pudo enviar. Inténtelo de nuevo.', true);
+      toast(e.message || 'No se pudo enviar. Intentadlo de nuevo.', true);
     });
   }
 })();
