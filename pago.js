@@ -1,4 +1,4 @@
-/* Pago de la estancia · Casa María Madre (2.24.0)
+/* Pago de la estancia · Casa María Madre (2.25.0)
    Página pública: se abre con el enlace propio de cada reserva (pago.html#<enlace>) cuando la liquidación está enviada.
    El grupo ve el importe y la liquidación, copia la cuenta y sube el justificante.
    Al terminar sale la pantalla final, con las gracias y el cuestionario de opinión (opinion.js).
@@ -56,11 +56,9 @@
       (o.puede ? '<div class="card pago-op"><h2>¿Qué tal estuvisteis?</h2><p>Son 3 preguntas y casi todo es tocar una respuesta.</p><button type="button" class="b-pri b-ancho" id="bOpinar">Contádnoslo en un minuto</button>' +
         '<p class="hint">Si no estuvisteis, podéis pasar este enlace a quien vino.</p></div>' : '') +
       '<button type="button" class="b-sec b-ancho" id="bFin">Terminar</button>' +
-      '<div class="pago-mas">' + (L ? '<button type="button" id="bVer" aria-expanded="false">Ver la liquidación</button>' : '') + (!INFO.cobrado && !nada ? '<button type="button" id="bCambiar">Cambiar el justificante</button>' : '') + '</div>' +
-      '<div id="boxSubir" hidden><button type="button" id="bSubir">Cambiar el justificante</button>' + SUBIR + '</div>' +
+      '<div class="pago-mas">' + (L ? '<button type="button" id="bVer" aria-expanded="false">Ver la liquidación</button>' : '') + '</div>' +
       (L ? '<div id="liq" hidden><button type="button" class="b-sec b-ancho" id="bPdf" style="margin-bottom:10px">Descargar PDF</button>' + DOCS.hoja(L) + '</div>' : '');
-    enlazarLiq(); enlazarSubir();
-    if ($('#bCambiar')) $('#bCambiar').onclick = function () { $('#bSubir').click(); };
+    enlazarLiq();
     if ($('#bOpinar')) $('#bOpinar').onclick = function () {
       OPINION.montar(vista, { areas: o.areas, aviso: function (m) { toast(m, true); }, enviar: function (x) { return DB.enviarOpinion(TOKEN, x); } });
     };
@@ -71,7 +69,6 @@
     };
     window.scrollTo(0, 0);
   }
-  var SUBIR = '<input type="file" id="fSubir" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>';
 
   // ---------------- Datos del pago ----------------
   function pintar() {
@@ -85,8 +82,7 @@
           dato('Cuenta (IBAN)', p.iban, 'iban') + dato('Concepto', p.concepto) +
           '<div class="pago-dato"><div><small>Plazo</small><b>' + (p.dias ? 'En los ' + esc(p.dias) + ' días siguientes a la salida' : 'Después de la salida') + '</b></div></div></div>' +
         '<div class="card" id="boxSubir"><div class="card-tit pri">¿Ya lo habéis pagado?</div><button type="button" class="b-pri b-ancho" id="bSubir">Subir el justificante</button>' +
-          '<div class="hint" style="margin-top:8px;text-align:center">Vale una foto, una captura o el PDF (máximo 5 MB).</div>' +
-          SUBIR + '</div>';
+          '<div class="hint" style="margin-top:8px;text-align:center">Vale una foto, una captura o el PDF (máximo 5 MB).</div></div>';
     enlazarLiq(); enlazarSubir();
   }
   function enlazarLiq() {
@@ -103,26 +99,10 @@
   function dato(t, v, cls) {
     return v ? '<div class="pago-dato"><div><small>' + t + '</small><b' + (cls ? ' class="' + cls + '"' : '') + '>' + esc(v) + '</b></div><button type="button" class="b-copiar" data-copiar="' + esc(cls === 'iban' ? String(v).replace(/\s+/g, '') : v) + '" aria-label="Copiar: ' + t + '">Copiar</button></div>' : '';
   }
-  function enlazarSubir() {
-    var b = $('#bSubir'), inp = $('#fSubir'), orig = b.textContent;
-    b.onclick = function () { inp.value = ''; inp.click(); };
-    inp.onchange = function () {
-      var f = inp.files && inp.files[0]; if (!f) return;
-      var ext = (f.name.split('.').pop() || '').toLowerCase(), mime = (f.type || '').toLowerCase();
-      var tipo = ext === 'pdf' || mime === 'application/pdf' ? 'pdf' : ext === 'jpg' || ext === 'jpeg' || mime === 'image/jpeg' ? 'jpg' : ext === 'png' || mime === 'image/png' ? 'png' : '';
-      if (!tipo) return toast('Solo se admiten archivos PDF, JPG o PNG.', true);
-      if (f.size > 5 * 1024 * 1024) return toast('El archivo supera el máximo de 5 MB.', true);
-      function mal(m) { b.disabled = false; b.textContent = orig; toast(m, true); }
-      if (terminado()) toast('Subiendo el justificante…');
-      b.disabled = true; b.textContent = 'Subiendo…';
-      var rd = new FileReader();
-      rd.onerror = function () { mal('No se pudo leer el archivo.'); };
-      rd.onload = function () {
-        DB.adjuntarComprobantePago(TOKEN, { tipo: tipo, base64: String(rd.result || '').replace(/^data:[^;]*;base64,/, '') })
-          .then(function (r) { var otra = terminado(); INFO.pago.comprobanteEl = r.comprobanteEl; pantallaFinal(); if (otra) toast('Justificante cambiado'); })
-          .catch(function (e) { mal(e.message || 'No se pudo enviar el justificante.'); });
-      };
-      rd.readAsDataURL(f);
+  function enlazarSubir() {  // 2.25.0: se ve antes de enviarlo; una vez enviado, no se cambia
+    $('#bSubir').onclick = function () {
+      JUSTIFICANTE.elegir({ titulo: '¿Es este vuestro justificante?', aviso: function (m) { toast(m, true); }, enviar: function (x) { return DB.adjuntarComprobantePago(TOKEN, x); },
+        hecho: function (r) { INFO.pago.comprobanteEl = r.comprobanteEl; pantallaFinal(); } });
     };
   }
   document.addEventListener('click', function (e) { var b = e.target.closest('[data-copiar]'); if (b) copiar(b.getAttribute('data-copiar') || '', b); });

@@ -1630,3 +1630,5 @@ button.aviso-arch { display: block; width: 100%; text-align: left; border: 0; fo
 .opi-barra i { height: 14px; border-radius: 7px; background: #EFE9E2; overflow: hidden; } .opi-barra b { display: block; height: 14px; }
 .opi-tab { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 14.5px; } .opi-tab th { font-weight: 600; } .opi-tab tbody th { text-align: left; font-weight: 400; } .opi-tab td, .opi-tab thead th { text-align: center; } .opi-tab th, .opi-tab td { padding: 7px 4px; border-bottom: 1px solid var(--linea); }
 .fase .mas-op .plano { margin-left: -8px; margin-right: -8px; }
+.opi-todo { margin: 6px 0 0; } .opi-todo div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 10px; padding: 6px 0; border-top: 1px solid var(--linea); font-size: 14.5px; }
+.opi-todo dt { color: var(--texto-2); } .opi-todo dd { margin: 0; overflow-wrap: anywhere; } .opi-todo .mal dd { font-weight: 700; color: #A3261B; } .opi-todo .nada dd { color: var(--texto-2); }

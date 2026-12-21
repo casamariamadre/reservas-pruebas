@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.24.0'; // 2.24.0
+  var VERSION = '2.25.0'; // 2.25.0
   var VERSION_FECHA = '21/12/2026'; // 2.20.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -3457,9 +3457,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   }
   function htmlOpinion(o, r) {
     var tel = String(r.telefono || '').replace(/[^\d+]/g, '');
-    return '<p class="opi-g"><i style="background:' + (OPI_COLOR[o.general] || '#ccc') + '"></i><b>' + esc(o.general) + '</b> · ¿Volverían? ' + esc(o.volver) + '</p>' +
-      (Object.keys(o.notas).length ? '<p class="sub">' + Object.keys(o.notas).map(function (k) { return esc(k) + ': ' + (o.notas[k] === 'Bien' ? 'Bien' : '<b>' + esc(o.notas[k]) + '</b>'); }).join(' · ') + '</p>' : '') +
-      (o.mejorar ? '<p class="sub"><b>A mejorar.</b> ' + esc(o.mejorar) + '</p>' : '') + (o.comentario ? '<p class="opi-com">«' + esc(o.comentario) + '»</p>' : '') +
+    return '<p class="opi-g"><i style="background:' + (OPI_COLOR[o.general] || '#ccc') + '"></i><b>' + esc(o.general) + '</b></p>' +
+      '<dl class="opi-todo">' + (o.respuestas || []).slice(1).map(function (x) { return '<div' + (x[1] === 'Regular' || x[1] === 'Mal' ? ' class="mal"' : x[1] === 'Sin contestar' ? ' class="nada"' : '') + '><dt>' + esc(x[0]) + '</dt><dd>' + esc(x[1]) + '</dd></div>'; }).join('') + '</dl>' +  // 2.25.0: todas las preguntas
       (o.llamar ? '<p class="opi-llamar"><b>Piden que les llaméis.</b> ' + (tel ? '<a href="tel:' + esc(tel) + '">' + esc(r.telefono) + '</a>' : 'Sin teléfono') + '</p>' : '');
   }
   function pintarOpiniones() {

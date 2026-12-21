@@ -329,12 +329,9 @@
       return '<div class="card senal-box" id="boxSenal"><div class="card-tit pri">Pago de la fianza</div>' + datosPago +
         '<div class="hint" style="margin-top:6px">Tras aceptar y firmar podrá adjuntar aquí el comprobante del pago.</div></div>';
     }
-    var input = '<input type="file" id="fComp" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>';
     if (s.comprobanteEl) {
       return '<div class="card senal-box" id="boxSenal"><div class="card-tit pri">Pago de la fianza</div>' + datosPago +
-        '<div class="senal-est" id="sCompMsg"><p class="senal-msg ok">✓ Comprobante recibido el ' + esc(marca(s.comprobanteEl)) + '.</p>' +
-        '<div class="senal-btns"><button type="button" class="b-sec" id="bAdjuntar">Sustituir comprobante</button></div>' +
-        '<div class="hint" style="margin-top:6px">PDF, JPG o PNG (máximo 5 MB).</div></div>' + input + '</div>';
+        '<div class="senal-est" id="sCompMsg"><p class="senal-msg ok">✓ Comprobante recibido el ' + esc(marca(s.comprobanteEl)) + '. La Casa lo comprobará.</p></div></div>';
     }
     return '<div class="card senal-box" id="boxSenal"><div class="card-tit pri">Pago de la fianza</div>' + datosPago +
       '<div class="senal-est" id="sCompMsg">' +
@@ -344,49 +341,22 @@
           '<button type="button" class="b-sec" id="bMasTarde">Lo adjuntaré más tarde</button>' +
         '</div>' +
         '<div class="hint" style="margin-top:6px">Solo PDF, JPG o PNG, de hasta 5 MB.</div>' +
-      '</div>' + input + '</div>';
+      '</div></div>';
   }
 
   function enlazarSenal() {
-    var inp = $('#fComp'), bAdj = $('#bAdjuntar'), bMas = $('#bMasTarde'), msg = $('#sCompMsg');
-    if (!inp) return;
-    if (bAdj) bAdj.onclick = function () { inp.value = ''; inp.click(); };
+    var bAdj = $('#bAdjuntar'), bMas = $('#bMasTarde'), msg = $('#sCompMsg');
+    if (bAdj) bAdj.onclick = function () {  // 2.25.0: se ve antes de enviarlo; una vez enviado, no se cambia
+      JUSTIFICANTE.elegir({ titulo: '¿Es este el comprobante de la fianza?', aviso: function (m) { toast(m, true); }, enviar: function (x) { return DB.adjuntarComprobante(TOKEN, x); },
+        hecho: function (r) {
+          INFO.senal = INFO.senal || {}; INFO.senal.comprobanteEl = r.comprobanteEl;
+          msg.innerHTML = '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará y confirmará su reserva.</p>';
+        } });
+    };
     if (bMas) bMas.onclick = function () {
       msg.innerHTML = '<p class="senal-msg">De acuerdo. Puede volver a este mismo enlace cuando quiera para adjuntarlo. Si pasan 7 días sin recibirlo, la Casa se lo recordará.</p>' +
         '<div class="senal-btns"><button type="button" class="b-sec" id="bAdjuntar">Adjuntar comprobante</button></div>';
       enlazarSenal();
-    };
-    inp.onchange = function () {
-      var f = inp.files && inp.files[0];
-      if (!f) return;
-      var ext = (f.name.split('.').pop() || '').toLowerCase();
-      var mime = (f.type || '').toLowerCase();
-      var tipo = (ext === 'pdf' || mime === 'application/pdf') ? 'pdf'
-        : (ext === 'jpg' || ext === 'jpeg' || mime === 'image/jpeg') ? 'jpg'
-        : (ext === 'png' || mime === 'image/png') ? 'png' : '';
-      if (!tipo) return toast('Solo se admiten archivos PDF, JPG o PNG.', true);
-      if (f.size > 5 * 1024 * 1024) return toast('El archivo supera el tamaño máximo de 5 MB.', true);
-      if (bAdj) { bAdj.disabled = true; bAdj.textContent = 'Subiendo…'; }
-      var rd = new FileReader();
-      rd.onload = function () {
-        var b64 = String(rd.result || '').replace(/^data:[^;]+;base64,/, '');
-        DB.adjuntarComprobante(TOKEN, { tipo: tipo, base64: b64 }).then(function (r) {
-          INFO.senal = INFO.senal || {};
-          INFO.senal.comprobanteEl = r.comprobanteEl;
-          msg.innerHTML = '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará y confirmará su reserva.</p>' +
-            '<div class="senal-btns"><button type="button" class="b-sec" id="bAdjuntar">Sustituir comprobante</button></div>';
-          toast('Comprobante recibido');
-          enlazarSenal();
-        }).catch(function (e) {
-          if (bAdj) { bAdj.disabled = false; bAdj.textContent = 'Adjuntar comprobante'; }
-          toast(e.message || 'No se pudo enviar el comprobante.', true);
-        });
-      };
-      rd.onerror = function () {
-        if (bAdj) { bAdj.disabled = false; bAdj.textContent = 'Adjuntar comprobante'; }
-        toast('No se pudo leer el archivo.', true);
-      };
-      rd.readAsDataURL(f);
     };
   }
 
@@ -399,54 +369,21 @@
       (pg.iban ? '<div class="pre-fila pre-copia"><span>Cuenta (IBAN)</span><span class="val-copia"><b class="iban">' + esc(pg.iban) + '</b>' + btnCopiar(pg.iban, true) + '</span></div>' : '') +
       (pg.concepto ? '<div class="pre-fila pre-copia"><span>Concepto</span><span class="val-copia"><b>' + esc(pg.concepto) + '</b>' + btnCopiar(pg.concepto, false) + '</span></div>' : '') +
       '<div class="pre-fila"><span>Plazo</span><b>' + diasTxt + '</b></div>';
-    var input = '<input type="file" id="fCompPago" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" hidden>';
     var est = pg.comprobanteEl
-      ? '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará.</p>' +
-        '<div class="senal-btns"><button type="button" class="b-sec" id="bAdjPago">Sustituir comprobante</button></div>' +
-        '<div class="hint" style="margin-top:6px">PDF, JPG o PNG (máximo 5 MB).</div>'
+      ? '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará.</p>'
       : '<div class="senal-btns"><button type="button" class="b-pri" id="bAdjPago">Adjuntar el comprobante del pago</button></div>' +
         '<div class="hint" style="margin-top:6px">PDF, JPG o PNG (máximo 5 MB).</div>';
     return '<div class="card senal-box" id="boxPago"><div class="card-tit pri">Pago de la liquidación</div>' + datos +
-      '<div class="senal-est" id="sPagoMsg">' + est + '</div>' + input + '</div>';
+      '<div class="senal-est" id="sPagoMsg">' + est + '</div></div>';
   }
   function enlazarPago() {
-    var inp = $('#fCompPago'), bAdj = $('#bAdjPago'), msg = $('#sPagoMsg');
-    if (!inp) return;
-    var textoOrig = bAdj ? bAdj.textContent : 'Adjuntar el comprobante del pago';
-    if (bAdj) bAdj.onclick = function () { inp.value = ''; inp.click(); };
-    inp.onchange = function () {
-      var f = inp.files && inp.files[0];
-      if (!f) return;
-      var ext = (f.name.split('.').pop() || '').toLowerCase();
-      var mime = (f.type || '').toLowerCase();
-      var tipo = (ext === 'pdf' || mime === 'application/pdf') ? 'pdf'
-        : (ext === 'jpg' || ext === 'jpeg' || mime === 'image/jpeg') ? 'jpg'
-        : (ext === 'png' || mime === 'image/png') ? 'png' : '';
-      if (!tipo) return toast('Solo se admiten archivos PDF, JPG o PNG.', true);
-      if (f.size > 5 * 1024 * 1024) return toast('El archivo supera el tamaño máximo de 5 MB.', true);
-      if (bAdj) { bAdj.disabled = true; bAdj.textContent = 'Subiendo…'; }
-      var rd = new FileReader();
-      rd.onload = function () {
-        var b64 = String(rd.result || '').replace(/^data:[^;]+;base64,/, '');
-        DB.adjuntarComprobantePago(TOKEN, { tipo: tipo, base64: b64 }).then(function (r) {
-          INFO.pago = INFO.pago || {};
-          INFO.pago.comprobanteEl = r.comprobanteEl;
-          INFO.pago.comprobanteTipo = r.comprobanteTipo;
-          msg.innerHTML = '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará.</p>' +
-            '<div class="senal-btns"><button type="button" class="b-sec" id="bAdjPago">Sustituir comprobante</button></div>' +
-            '<div class="hint" style="margin-top:6px">PDF, JPG o PNG (máximo 5 MB).</div>';
-          toast('Comprobante recibido');
-          enlazarPago();
-        }).catch(function (e) {
-          if (bAdj) { bAdj.disabled = false; bAdj.textContent = textoOrig; }
-          toast(e.message || 'No se pudo enviar el comprobante.', true);
-        });
-      };
-      rd.onerror = function () {
-        if (bAdj) { bAdj.disabled = false; bAdj.textContent = textoOrig; }
-        toast('No se pudo leer el archivo.', true);
-      };
-      rd.readAsDataURL(f);
+    var bAdj = $('#bAdjPago');
+    if (bAdj) bAdj.onclick = function () {
+      JUSTIFICANTE.elegir({ titulo: '¿Es este el comprobante del pago?', aviso: function (m) { toast(m, true); }, enviar: function (x) { return DB.adjuntarComprobantePago(TOKEN, x); },
+        hecho: function (r) {
+          INFO.pago = INFO.pago || {}; INFO.pago.comprobanteEl = r.comprobanteEl; INFO.pago.comprobanteTipo = r.comprobanteTipo;
+          $('#sPagoMsg').innerHTML = '<p class="senal-msg ok">✓ Comprobante recibido. La Casa lo comprobará.</p>';
+        } });
     };
   }
   function soloPago() {
