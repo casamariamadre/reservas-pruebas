@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.29.0'; // 2.29.0
+  var VERSION = '2.30.0'; // 2.30.0
   var VERSION_FECHA = '22/12/2026'; // 2.28.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -1060,6 +1060,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function enviarValidado(r, tipoDoc) {
     if (S.sinConexion) return toast('Sin conexión.', true);
     if (tipoDoc === 'liquidacion') return mensajeGrupo(r, 'liquidacion', enlacePago(r));
+    if (tipoDoc === 'actualizado') return mensajeGrupo(r, 'presupuesto_actualizado', (r.firma && r.firma.enlace) || '');  // 2.30.0
     if (tipoDoc === 'presupuesto' && diaNuevo(r)) return mensajeGrupo(r, 'presupuesto_dia', '');
     var cual = 'condiciones';
     if (r.firma && r.firma.enlace) return mensajeGrupo(r, cual, r.firma.enlace);
@@ -1551,6 +1552,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         '<div class="dato"><span>Entrada:</span><span>' + esc(fechaCompleta(r.entrada, hE(r))) + '</span></div>' +
         '<div class="dato"><span>Salida:</span><span>' + esc(fechaCompleta(r.salida, hS(r))) + '</span></div>' +
         (aloj ? '<div class="dato"><span>Noches</span><span>' + nNoches + (nNoches === 1 ? ' noche' : ' noches') + '</span></div>' : '') +
+        numerosHtml(r) +  // 2.30.0
         (!bloq ? (
           '<div class="dato"><span>Responsable</span><span>' + respHtml + '</span></div>' +
           '<div class="dato"><span>Teléfono</span><span>' + telHtml + '</span></div>' +
@@ -1580,6 +1582,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   }
 
   // 2.7.1: línea fija con tipo y fechas debajo del título de Gestionar
+  /** 2.30.0: números de presupuesto y liquidación (CMM-P-27/001…), si los tiene. */
+  function numerosHtml(r) {
+    return (r.numPresupuesto ? '<div class="dato"><span>Nº presupuesto</span><span>' + esc(r.numPresupuesto) + '</span></div>' : '') +
+      (r.numLiquidacion ? '<div class="dato"><span>Nº liquidación</span><span>' + esc(r.numLiquidacion) + '</span></div>' : '');
+  }
   function lineaFechasGestionar(r) {
     var de = aFecha(r.entrada), ds = aFecha(r.salida);
     var fe = de.toLocaleDateString('es-ES', { weekday: 'short' }).replace('.', '') + ' ' + legible(r.entrada);
@@ -1612,6 +1619,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       (aloj ? '<div class="dato"><span>Personas</span><span>' + (r.personas || 0) + ' · pernoctan ' + pernoctan(r) + '</span></div>' : '') +
       (r.observaciones ? '<div class="dato"><span>Observaciones</span><span>' + esc(r.observaciones) + '</span></div>' : '') +
       (r.archivado ? '<div class="dato"><span>Datos personales</span><span>Archivados el ' + esc(legible(r.archivado.slice(0, 10))) + '</span></div>' : '') +
+      numerosHtml(r) +  // 2.30.0
       (r.estado === 'Provisional' && !bloq ? '<div class="dato"><span>Aviso a 1 mes</span><span>' + (r.avisoEnviado ? 'Enviado el ' + esc(r.avisoEnviado) : 'Pendiente') + '</span></div>' : '') +
       '<p class="sub" style="margin:8px 0 0;font-size:12px">Creada por ' + esc(r.creadoPor || '—') + entreParen(marcaLegible(r.creadoEl)) +
       (r.modificadoPor && (marcaLegible(r.modificadoEl) !== marcaLegible(r.creadoEl) || r.modificadoPor !== r.creadoPor)
@@ -2287,6 +2295,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var lista = leer();  // 2.10.1: se vuelve al momento y se guarda por detrás
       guardarEnSegundoPlano(r.id, function (x) {
         x.servicios = JSON.parse(JSON.stringify(lista));
+        var paxS = 0; lista.forEach(function (y) { if (['Desayuno', 'Comida', 'Cena', 'Noche'].indexOf(y.servicio) >= 0) paxS = Math.max(paxS, y.adultos + y.ninos + y.bebes); });
+        if (paxS) x.personas = paxS;  // 2.30.0: igual que el puente
         x.grupoDatos = Object.assign({}, x.grupoDatos);
         Object.keys(g2).forEach(function (k) { x.grupoDatos[k] = ['senal', 'precioAdulto', 'precioNino'].indexOf(k) >= 0 ? String(g2[k] || '').replace('€', '').replace(',', '.').trim() : String(g2[k] || '').trim(); });
       }, function () { return DB.guardarServicios(r.id, lista, g2); }, 'Servicios de «' + r.grupo + '»');
@@ -2326,14 +2336,15 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     function tot(x) { return (x.adultos || 0) + (x.ninos || 0) + (x.bebes || 0); }
     var cambiaFechas = antes.entrada !== r.entrada || antes.salida !== r.salida || (antes.horaEntrada || '12:00') !== (r.horaEntrada || '12:00') ||
       (antes.horaSalida || '16:00') !== (r.horaSalida || '16:00') || tipo(antes) !== tipo(r);
-    var dif = (Number(r.personas) || 0) - (Number(antes.personas) || 0);
-    if (!cambiaFechas && !dif) return Promise.resolve(r);
+    var cambiaPers = (Number(r.personas) || 0) !== (Number(antes.personas) || 0);
+    if (!cambiaFechas && !cambiaPers) return Promise.resolve(r);
     var viejos = {}, nuevos = {};
     serviciosCalculados(antes, 1, 0, 0).forEach(function (h) { viejos[h.fecha + '|' + h.servicio] = true; });
     serviciosCalculados(r, 1, 0, 0).forEach(function (h) { nuevos[h.fecha + '|' + h.servicio] = true; });
     var pax = { a: 0, n: 0, b: 0 };
     sv.filter(esComida).forEach(function (x) { pax.a = Math.max(pax.a, x.adultos || 0); pax.n = Math.max(pax.n, x.ninos || 0); pax.b = Math.max(pax.b, x.bebes || 0); });
     var grupo = pax.a + pax.n + pax.b;
+    var dif = cambiaPers ? (Number(r.personas) || 0) - grupo : 0;  // 2.30.0: un único número: las comidas del grupo entero pasan al número nuevo
     if (dif) pax.a = Math.max(0, pax.a + dif);
     var lista = [], hay = {};
     sv.forEach(function (x) {
@@ -2413,7 +2424,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var c = calcularHoja(r), g = r.grupoDatos || {}, px = { adultos: 0, ninos: 0, bebes: 0 }, hay = false, sinH = r.horaConfirmada === 'No', liq = modo === 'liquidacion';
     (r.servicios || []).forEach(function (x) { if (SALAS.indexOf(x.servicio) < 0) { hay = true; px.adultos = Math.max(px.adultos, x.adultos || 0); px.ninos = Math.max(px.ninos, x.ninos || 0); px.bebes = Math.max(px.bebes, x.bebes || 0); } });
     if (!hay) px.adultos = Number(r.personas) || 0;
-    return { borrador: true, diseno: 2, modo: modo, el: hoyTxt(), ref: r.id, grupo: r.grupo, responsable: r.responsable, telefono: r.telefono, entidad: g.entidad, cif: g.cif, direccion: g.direccion,
+    return { borrador: true, diseno: 2, modo: modo, el: hoyTxt(), ref: r.id, numero: (liq ? r.numLiquidacion : r.numPresupuesto) || '', grupo: r.grupo, responsable: r.responsable, telefono: r.telefono, entidad: g.entidad, cif: g.cif, direccion: g.direccion,
       entrada: r.entrada, salida: r.salida, horaEntrada: sinH ? '' : r.horaEntrada, horaSalida: sinH ? '' : r.horaSalida, horaConfirmada: r.horaConfirmada, pax: px,
       servicios: (r.servicios || []).map(function (x) { return [x.fecha, x.servicio, x.adultos || 0, x.ninos || 0, x.bebes || 0]; }),
       lineas: c.lineas, total: c.total, notaAst: c.notaAst,
@@ -2442,7 +2453,18 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 
     // Qué hay que enseñar: { tipo: borrador | fijo | cambios | antes | nada, em, datos }
     function situacion() {
-      if (modo === 'aceptado') return usarDB(function () { return DB.verContrato(r.id); }).then(function (d) { return { tipo: 'aceptado', datos: d.aceptado }; });
+      if (modo === 'aceptado') {
+        // 2.30.0: firmado el presupuesto, un cambio pedido (reabierto por un administrador) se valida como versión nueva que rige, sin firma nueva
+        var emA = ultValidada(r, 'actualizado'), aceA = emisionesDe(r, 'aceptado').pop(), reab = ultimaNota(r, ['Presupuesto reabierto']);
+        var abierto = !r.liquidada && !r.bloqueada && reab && (!aceA || reab.fecha >= String(aceA.el).slice(0, 16)) && hoyTxt() < r.entrada;
+        if (q.firmado) return usarDB(function () { return DB.verContrato(r.id); }).then(function (d) { return { tipo: 'aceptado', datos: d.aceptado }; });
+        return Promise.all([usarDB(function () { return DB.verContrato(r.id); }), emA ? leerEmision(emA.eid) : null]).then(function (x) {
+          var cA = x[1], base = cA ? cA.datos : x[0].aceptado;
+          if (abierto && !(base && DOCS.igual(base, hojaViva(r, 'actualizado')))) { doc = 'actualizado'; return { tipo: 'borrador', em: emA, nueva: true }; }
+          if (cA) { doc = 'actualizado'; return { tipo: 'fijo', em: emA, datos: cA.datos, nueva: true }; }
+          return { tipo: 'aceptado', datos: x[0].aceptado };
+        });
+      }
       if (modo === 'liquidacion') {
         var emL = ultValidada(r, 'liquidacion'), nL = marcaDoc(r, 'Liquidación enviada', 'Liquidación: marcada').b;
         if (!r.liquidada) return Promise.resolve({ tipo: 'borrador', em: emL });
@@ -2451,7 +2473,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var em = ultEnviada(r, doc), antes = enviadoSinCopia(r, doc), n = ultimaNota(r, ['Contrato enviado', 'Contrato: enlace creado']);
       if (em) return leerEmision(em.eid).then(function (c) {
         if (DOCS.igual(c.datos, hojaViva(r, doc)) || r.liquidada) return { tipo: 'fijo', em: em, datos: c.datos, fecha: n && n.fecha };
-        return q.cambios ? { tipo: 'borrador', em: em, fecha: n && n.fecha } : { tipo: 'cambios', em: em, datos: c.datos, fecha: n && n.fecha };
+        return { tipo: 'borrador', em: em, fecha: n && n.fecha };  // 2.30.0: antes de la firma se ve lo de ahora, para validar la versión siguiente
       });
       if (antes === 'igual') return Promise.resolve({ tipo: 'antes', datos: limpia(n && n.fecha), fecha: n && n.fecha });
       if (antes && r.liquidada) return Promise.resolve({ tipo: 'nada', fecha: n && n.fecha });
@@ -2460,12 +2482,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
     function dibujar(s) {
       var t = s.tipo, borr = t === 'borrador', em = s.em, liqu = modo === 'liquidacion', v = em ? 'v' + em.version : '', cuando = em && (em.enviadoEl || !s.fecha) ? marcaLegible(em.enviadoEl || em.el) : s.fecha ? marcaLegible(s.fecha) : '';
-      var falta = !borr && (liqu ? faltaEnlacePago(r) : (t === 'fijo' || t === 'cambios') && faltaEnviar(r, accionEnvio(r)));
+      var falta = !borr && (liqu ? faltaEnlacePago(r) : (t === 'fijo' || t === 'cambios') && faltaEnviar(r, s.nueva ? 'Presupuesto actualizado enviado' : accionEnvio(r)));
       var corregir = !r.liquidada && (borr || (!liqu && (t === 'fijo' || t === 'antes'))) ? '<button class="btn sec" id="hServ">Corregir servicios</button>' : '';
       var imprimir = ['fijo', 'cambios', 'antes', 'aceptado'].indexOf(t) >= 0 ? '<button class="btn sec" id="hPdf">Imprimir / PDF</button>' : '';
       var main = borr ? '<button class="btn" id="hValidar">Validar</button>' : t === 'cambios' && !falta ? '<button class="btn" id="hCambios">Revisar los cambios</button>'
         : t === 'fijo' || t === 'cambios' || t === 'antes' ? '<button class="btn' + (falta ? '' : ' sec') + '" id="hEnviar">' + (falta ? 'Enviar al grupo' : 'Reenviar') + '</button>' : '';
-      var nota = t === 'aceptado' ? 'Copia fija de lo que aceptó el grupo. Los cambios posteriores van directos a la liquidación.'
+      var nota = s.nueva && borr ? '<b>Borrador de la versión nueva.</b> El presupuesto aceptado no cambia. Al validarla, esta versión será la que rige, sin firma nueva' + (em ? ' (sustituye a la v' + em.version + ')' : '') + '. Hasta que pulses «Validar» no se puede imprimir ni enviar.'
+        : s.nueva ? '<b>' + (falta ? 'Validado' : 'Enviado') + ' · v' + em.version + '</b> (' + esc(cuando) + '). Es el presupuesto que rige; el aceptado no cambia.' + (falta ? ' Falta enviarlo al grupo.' : '')
+        : t === 'aceptado' ? 'Copia fija de lo que aceptó el grupo. Si el grupo pide un cambio, un administrador reabre el presupuesto y se valida una versión nueva, sin firma nueva.'
         : borr ? '<b>Borrador.</b> Solo para revisarlo aquí: hasta que pulses «Validar» no se puede imprimir ni enviar.' + (em && !liqu ? ' El grupo sigue viendo la ' + v + ', del ' + esc(cuando) + '.' : '') + (s.antes === 'otro' ? ' Lo que se envió antes no cambia: su PDF está en Drive.' : '')
         : t === 'nada' ? 'Se envió el ' + esc(cuando) + ', antes de que la app guardara copias. Lo que recibió el grupo es el PDF archivado en Drive.'
         : t === 'noenviado' ? 'No se envió ningún presupuesto desde la app. La reserva ya está liquidada: lo que cuenta es la liquidación.'
@@ -2473,7 +2497,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         : t === 'cambios' ? '<b>' + (falta ? 'Validado' : 'Enviado') + ' · ' + v + '</b> (' + esc(cuando) + '). Es lo que ve el grupo. Después ha habido cambios en la reserva, sin validar.'
         : t === 'fijo' && !falta && !liqu && r.firma && r.firma.estado === 'Pendiente' ? '<b>Enviado el ' + esc(cuando) + '</b> · ' + v + ' · esperando la firma del grupo.'
         : '<b>' + (falta ? (liqu ? 'Validada' : 'Validado') + ' · ' + v + '.</b> Falta ' + (liqu ? 'enviarla' : 'enviarlo') + ' al grupo.' : (liqu ? 'Enviada' : 'Enviado') + ' · ' + v + '</b> (' + esc(cuando) + ').') + (liqu ? ' Para cambiarla: paso Salida y pago › Más opciones › «Corregir la liquidación».' : '');
-      $('#hBtns').innerHTML = main + corregir + imprimir;
+      $('#tituloVista').textContent = DOCS.TITULO[doc];  // 2.30.0: puede ser el actualizado
+      $('#hBtns').innerHTML = main + corregir + imprimir + (s.nueva ? '<button class="btn sec" id="hAcep">Ver el aceptado</button>' : '');
       $('#hNota').innerHTML = nota; $('#hFz').hidden = !(puedeFz && borr);
       datosFijos = imprimir ? s.datos : null;
       $('#hMarco').innerHTML = borr ? DOCS.hoja(hojaViva(r, doc, descontarFz)) : t === 'nada' || t === 'noenviado' ? '' : s.datos ? (s.datos.sinFijar ? '<p class="hd-aviso">Aceptado antes de la versión 2.10.0: falta fijar su copia (Ajustes › Mantenimiento › «Fijar presupuestos ya aceptados»).</p>' : '') + DOCS.hoja(s.datos)
@@ -2481,6 +2506,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       $('#hNoImp').hidden = !borr;
       if ($('#hEnviar')) $('#hEnviar').onclick = function () { enviarValidado(r, doc); };
       if ($('#hValidar')) $('#hValidar').onclick = function () { validarHoja(r, doc, !!descontarFz); };
+      if ($('#hAcep')) $('#hAcep').onclick = function () { ir('hoja/' + idq + '?modo=presupuesto&firmado=1' + sufOrigen); };
       if ($('#hCambios')) $('#hCambios').onclick = function () { reemplazar('hoja/' + idq + '?modo=presupuesto&cambios=1' + sufOrigen); };
       if ($('#hServ')) $('#hServ').onclick = function () { ir('servicios/' + idq + '?desde=hoja&modo=' + modo + (q.ap ? '&ap=' + encodeURIComponent(q.ap) : '')); };
       if ($('#hPdf')) $('#hPdf').onclick = function () {
@@ -2607,6 +2633,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     condiciones: { tit: 'enviar el presupuesto y las condiciones', asunto: 'Presupuesto y condiciones', log: 'contrato_enviado' },
     formulario: { tit: 'enviar el formulario', asunto: 'Formulario', log: null },
     recordar_fianza: { tit: 'recordar la fianza', asunto: 'Recordatorio de la fianza', log: 'senal_recordada' },
+    presupuesto_actualizado: { tit: 'enviar el presupuesto actualizado', asunto: 'Presupuesto actualizado', log: 'presupuesto_actualizado', nota: 'Si lo envías por correo, descarga el PDF y adjúntalo.' },  // 2.30.0
     presupuesto_dia: { tit: 'enviar el presupuesto', asunto: 'Presupuesto', nota: 'Descarga el PDF y adjúntalo en el WhatsApp o en el correo.' },  // 2.18.0: Día / sala, sin condiciones ni enlace
     liquidacion: { tit: 'enviar la liquidación', asunto: 'Liquidación', nota: 'Descarga el PDF y adjúntalo. Este mensaje lleva los datos de pago: envíalo también.', notaEnlace: 'El grupo ve y descarga la liquidación en el enlace: no hace falta adjuntar el PDF.' },
     opinion: { tit: 'pedir su opinión', asunto: 'Vuestra opinión', log: 'opinion_pedida' },  // 2.24.0
@@ -2654,7 +2681,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function mensajeGrupo(r, cual, enlace, alCerrar) {
     var M = MENSAJES[cual] || MENSAJES.formulario;
     // 2.18.0: estos mensajes llevan un documento ya validado (la versión la guarda «Validar»); aquí no se emite nada.
-    var TIPO_DOC = { condiciones: 'presupuesto', presupuesto_dia: 'presupuesto', liquidacion: 'liquidacion' }[cual];
+    var TIPO_DOC = { condiciones: 'presupuesto', presupuesto_dia: 'presupuesto', presupuesto_actualizado: 'actualizado', liquidacion: 'liquidacion' }[cual];
     var canal = '', hecho = false;
     /** 2.19.0: se anota solo cuando el gestor dice que ya lo ha enviado. */
     function apuntar() {
@@ -3413,7 +3440,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   // ---------------- Administración (solo administradores) ----------------
   function pintarAdmin() {
     if (!S.datos.esAdmin) { vista.innerHTML = botonVolver() + '<div class="vacio">Solo los administradores pueden ver esta pantalla.</div>'; enlazarVolver(); return; }
-    var cfg = (S.datos.config || []).filter(function (a) { return a.clave !== 'mensaje.presupuesto_actualizado'; }), grupos = [], por = {}, orig = {};
+    var cfg = (S.datos.config || []).slice(),  /* 2.30.0: vuelve el mensaje del presupuesto actualizado */ grupos = [], por = {}, orig = {};
     var abiertos = lsGet('adAbiertos') || {};
     cfg.forEach(function (a) { orig[a.clave] = a.valor; if (!por[a.grupo]) { por[a.grupo] = []; grupos.push(a.grupo); } por[a.grupo].push(a); });
     function campo(a) {

@@ -191,7 +191,7 @@
       : 'Ingreso en los ' + esc(d.diasPago) + ' días siguientes al evento, en la cuenta ' + iban + '.') + ' Concepto: «Liquidación' + concepto + ' Cuando hagáis el ingreso, enviadnos el justificante por el enlace del pago o respondiendo a nuestro mensaje.' : 'No queda nada por pagar.') + '</div><div class="nd-gracias">Gracias por vuestra estancia. ¡Hasta pronto!</div>';
     else if (fz.paga && iban) cuerpo += '<div class="nd-pago"><b>Fianza: ' + euros(fz.importe) + '</b>Ingreso en los 7 días siguientes a la aceptación, en la cuenta ' + iban + '. Concepto: «Fianza' + concepto + ' ' + esc(String(fz.nota || '').replace(/^Se paga al aceptar\.\s*/, '')) + '</div>';
     return marco({ titulo: TITULO[d.modo], casa: casa, borrador: d.borrador, cuerpo: cuerpo,
-      estado: [cuando, d.sustituye && !ace && !d.borrador ? 'Sustituye a la versión ' + esc(d.sustituye.version) + ' del ' + legible(d.sustituye.el) : '', 'Ref. ' + esc(d.ref)] });
+      estado: [cuando, d.sustituye && !ace && !d.borrador ? 'Sustituye a la versión ' + esc(d.sustituye.version) + ' del ' + legible(d.sustituye.el) : '', d.numero ? 'Nº ' + esc(d.numero) + (d.version > 1 && !d.borrador ? '-v' + esc(d.version) : '') : 'Ref. ' + esc(d.ref)] });  // 2.30.0: numeración
   }
 
   /**
