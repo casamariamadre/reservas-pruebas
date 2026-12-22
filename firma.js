@@ -117,8 +117,7 @@
   }
   /** 2.8.1: la firma va como imagen (el PDF archivado no escalaba bien el SVG y la cortaba). */
   function svgFirma(d) {
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200"><path d="' + esc(d) + '" fill="none" stroke="#123" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    return '<div class="ct-firma ct-firma-caja"><img class="ct-firma-img" alt="Firma" src="data:image/svg+xml;base64,' + btoa(svg) + '"></div>';
+    return '<div class="ct-firma ct-firma-caja"><img class="ct-firma-img" alt="Firma" src="' + DOCS.srcFirma(d) + '"></div>';  // 2.35.0
   }
   /** 2.8.1: sello del ecónomo (Administración diocesana), apoyado sobre la línea. */
   function selloCasa() { return '<div class="ct-firma ct-firma-caja"><img class="ct-sello" alt="Sello de la Administración diocesana" src="img/sello-economo.png"></div>'; }
@@ -421,7 +420,7 @@
         '<details class="zf-paso" id="dFirma">' +
           '<summary><span class="zf-firma-sum" id="sFirma">③ ✍ Pulse aquí para firmar</span></summary>' +
           '<div class="zf-cuerpo">' +
-            '<div class="zf-firma-bar"><span class="hint">Firme con el dedo dentro del recuadro.</span></div>' +
+            '<div class="zf-firma-bar"><span class="hint">Firme con el dedo dentro del recuadro, sin llegar a los bordes.</span></div>' +
             '<canvas id="pad" class="pad" aria-label="Recuadro para firmar"></canvas>' +
             '<button type="button" class="b-sec b-borrar" id="bBorrar" disabled>Borrar la firma y repetirla</button>' +
           '</div>' +

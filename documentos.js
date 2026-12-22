@@ -207,7 +207,7 @@
     });
     if (o.observaciones) cuerpo += '<h2 class="nd-h nd-art">Observaciones del grupo</h2><p>' + esc(o.observaciones) + '</p>';
     if (!o.soloLeer) {
-      var img = o.firma ? '<img alt="Firma" src="data:image/svg+xml;base64,' + btoa('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200"><path d="' + esc(o.firma) + '" fill="none" stroke="#123" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>') + '">'
+      var img = o.firma ? '<img alt="Firma" src="' + srcFirma(o.firma) + '">'
         : o.archivada ? 'Firma archivada. Está en el PDF firmado de Drive.' : '';
       cuerpo += '<div class="nd-firmas"><div><small>Por la Casa</small><div class="nd-firma"><img alt="Sello de la Administración diocesana" src="img/sello-economo.png"></div><b>' + esc(o.firmante || '') + '</b><br>' + esc(o.cargo || '') + '</div>' +
         '<div><small>Por el grupo</small><div class="nd-firma">' + img + '</div>' + (o.nombre ? '<b>' + esc(o.nombre) + '</b>' : '') + ([o.dni && 'DNI ' + o.dni, o.cargoCliente].some(Boolean) ? '<br>' + [o.dni && 'DNI ' + o.dni, o.cargoCliente].filter(Boolean).map(esc).join(' · ') : '') +
@@ -357,6 +357,16 @@
     b.focus({ preventScroll: true });
   }
 
-  window.DOCS = { hoja: hoja, condicionesVistas: condicionesVistas, formulario: formulario, formularioNuevo: formularioNuevo, contrato: contrato, marco: marco, h2: h2, datos: datos, tabla: tabla, kv: kv, plano: planoDoc,
+  /** 2.35.0: la firma como imagen, recortada a lo dibujado (con margen) para que salga centrada y entera. */
+  function srcFirma(d) {
+    var n = String(d || '').match(/-?\d+(\.\d+)?/g) || [], x0 = 600, y0 = 200, x1 = 0, y1 = 0;
+    for (var i = 0; i + 1 < n.length; i += 2) { var x = +n[i], y = +n[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < x0) { x0 = 0; y0 = 0; x1 = 600; y1 = 200; }
+    var m = 8, w = Math.max(x1 - x0, 30) + 2 * m, h = Math.max(y1 - y0, 30) + 2 * m;
+    var vx = (x0 + x1) / 2 - w / 2, vy = (y0 + y1) / 2 - h / 2;
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + Math.round(w) + '" height="' + Math.round(h) + '" viewBox="' + vx + ' ' + vy + ' ' + w + ' ' + h + '"><path d="' + esc(d) + '" fill="none" stroke="#123" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    return 'data:image/svg+xml;base64,' + btoa(svg);
+  }
+  window.DOCS = { srcFirma: srcFirma, hoja: hoja, condicionesVistas: condicionesVistas, formulario: formulario, formularioNuevo: formularioNuevo, contrato: contrato, marco: marco, h2: h2, datos: datos, tabla: tabla, kv: kv, plano: planoDoc,
     cargarPdf: cargarPdf, pdfBlob: pdfBlob, base64: base64, bajar: bajar, aPagar: aPagar, igual: igual, TITULO: TITULO, tresPasos: tresPasos };
 })();

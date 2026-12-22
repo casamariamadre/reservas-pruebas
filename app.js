@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.34.0'; // 2.34.0
+  var VERSION = '2.35.0'; // 2.35.0
   var VERSION_FECHA = '22/12/2026'; // 2.28.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -1363,8 +1363,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       (doc.horarios ? '<p><small>Horarios de la Casa: desayuno ' + esc(hCorta(doc.horarios.desayuno)) + ' · comida ' + esc(hCorta(doc.horarios.comida)) + ' · cena ' + esc(hCorta(doc.horarios.cena)) + '.</small></p>' : '') +  // 2.8.0
       '<p><small>Los cambios posteriores se ajustan en la liquidación.' + (!R.hayEspacios ? ' * Sin incluir el uso de espacios (salón, salas, capilla, garaje).' : (R.consultar ? ' * Sin incluir los conceptos «a consultar».' : '')) + '</small></p>' : ''; // 2.7.1
     // 2.8.1: la firma va como imagen (el PDF archivado no escalaba bien el SVG y la cortaba)
-    var firmaSvg = d.firma ? '<div class="ct-firma ct-firma-caja"><img class="ct-firma-img" alt="Firma" src="data:image/svg+xml;base64,' +
-      btoa('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="200" viewBox="0 0 600 200"><path d="' + esc(d.firma) + '" fill="none" stroke="#123" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>') + '"></div>' : d.archivado ? '<div class="ct-firma archivada">Firma archivada. Está en el PDF firmado de Drive.</div>' : '<div class="ct-firma vacia"></div>';
+    var firmaSvg = d.firma ? '<div class="ct-firma ct-firma-caja"><img class="ct-firma-img" alt="Firma" src="' + DOCS.srcFirma(d.firma) + '"></div>' : d.archivado ? '<div class="ct-firma archivada">Firma archivada. Está en el PDF firmado de Drive.</div>' : '<div class="ct-firma vacia"></div>';
     if (doc.observaciones || d.observaciones) pre += '<h3 class="ct-h">OBSERVACIONES DEL GRUPO</h3><p>' + esc(doc.observaciones || d.observaciones) + '</p>';  // 2.8.0
     return '<div class="hoja-doc contrato-doc">' + pre + cuerpo +
       '<h3 class="ct-h">INFORMACIÓN ' + (c.basico ? 'COMPLETA ' : '') + 'SOBRE PROTECCIÓN DE DATOS</h3>' + String(c.datos || '').split(/\n+/).map(function (p) { return '<p>' + esc(p) + '</p>'; }).join('') +
