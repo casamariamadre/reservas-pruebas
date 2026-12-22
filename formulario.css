@@ -375,3 +375,14 @@ input.in-ocre:focus { border-color: #9A5B00; box-shadow: 0 0 0 3px rgba(201, 138
   main { display: block; padding: 0; }
   .cp, .cp * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* 2.26.0 */
+.fp-num:disabled { opacity: .3; cursor: not-allowed; }
+.leer-av { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 8px; padding: 10px 12px; border-radius: 10px; background: #FFF4D6; font-size: 14px; font-weight: 700; color: #6B4A00; }
+.leer-av[hidden] { display: none; } .leer-av .b-pri { min-height: 44px; border-radius: 10px; font-size: 15px; }
+.zf-casillas .chk input:disabled + span { color: #888; }
+.b-borrar { display: block; width: 100%; min-height: 46px; margin-top: 10px; border-radius: 10px; font-size: 15px; font-weight: 700; }
+.b-borrar:disabled { opacity: .45; }
+.doc-fin { margin: 18px 14px 6px; padding-top: 10px; border-top: 1px dashed #CDBDB2; text-align: center; font-size: 13px; color: #8A7A72; }
+.doc-leido { display: block; width: calc(100% - 28px); min-height: 48px; margin: 6px 14px 16px; border-radius: 10px; font-size: 16px; }
+.doc-leido[hidden] { display: none; }

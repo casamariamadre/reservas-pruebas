@@ -430,33 +430,42 @@
           '<textarea id="fObs" maxlength="500" rows="3" placeholder="Por ejemplo: otros horarios de comidas, necesidades especiales…"></textarea>' +
         '</div>' +
         '<div class="zf-paso zf-casillas">' +
-          '<label class="chk"><input type="checkbox" id="kAcepto"><span>② He leído y acepto el presupuesto y <a href="#doc" id="aCond">las condiciones</a> de la reserva. <b>(obligatorio)</b></span></label>' +
+          '<div class="leer-av" id="avLeer">Antes de aceptar, lea las condiciones. <button type="button" class="b-pri" id="bLeer">Leer las condiciones</button></div>' +  // 2.26.0
+          '<label class="chk" id="lAcepto"><input type="checkbox" id="kAcepto" disabled><span>② He leído y acepto el presupuesto y <a href="#doc" id="aCond">las condiciones</a> de la reserva. <b>(obligatorio)</b></span></label>' +
           (c.imagenes ? '<label class="chk chk-opc"><input type="checkbox" id="kImg"><span>' + esc(c.imagenes) + ' (opcional)</span></label>' : '') +
           (c.comunicaciones ? '<label class="chk chk-opc"><input type="checkbox" id="kCom"><span>' + esc(c.comunicaciones) + ' (opcional)</span></label>' : '') +
         '</div>' +
         '<details class="zf-paso" id="dFirma">' +
           '<summary><span class="zf-firma-sum" id="sFirma">③ ✍ Pulse aquí para firmar</span></summary>' +
           '<div class="zf-cuerpo">' +
-            '<div class="zf-firma-bar"><span class="hint">Firme con el dedo dentro del recuadro.</span><button type="button" class="b-link" id="bBorrar">Borrar firma</button></div>' +
+            '<div class="zf-firma-bar"><span class="hint">Firme con el dedo dentro del recuadro.</span></div>' +
             '<canvas id="pad" class="pad" aria-label="Recuadro para firmar"></canvas>' +
+            '<button type="button" class="b-sec b-borrar" id="bBorrar" disabled>Borrar la firma y repetirla</button>' +
           '</div>' +
         '</details>' +
       '</div>' +
       '<details class="card cond-plegable" id="doc" style="padding:0">' +
         '<summary><span>📄 Condiciones de la reserva (leer)</span><span>›</span></summary>' +
-        htmlDoc(INFO.documento, { representante: nomInicial, dni: p.dni, cargo: p.cargo, domicilio: hayEntPrevia ? p.domicilio : '', cif_cliente: hayEntPrevia ? p.cif : '', entidad: (p.entidad || '').trim() || (INFO.reserva ? INFO.reserva.grupo : ''), entidadPropia: hayEntPrevia ? p.entidad : '' }, null, false, false, true) +
+        '<div id="docIni"></div>' + htmlDoc(INFO.documento, { representante: nomInicial, dni: p.dni, cargo: p.cargo, domicilio: hayEntPrevia ? p.domicilio : '', cif_cliente: hayEntPrevia ? p.cif : '', entidad: (p.entidad || '').trim() || (INFO.reserva ? INFO.reserva.grupo : ''), entidadPropia: hayEntPrevia ? p.entidad : '' }, null, false, false, true) +
+        '<div id="docFin" class="doc-fin">Fin de las condiciones</div><button type="button" class="b-pri doc-leido" id="bLeido" hidden>He leído las condiciones</button>' +
       '</details>';
     pie.hidden = false;
     pie.innerHTML = '<button type="button" class="b-pri" id="bFirmar">Aceptar y firmar</button>';
     ['fNom', 'fTel', 'fMail', 'fDni', 'fCar', 'fEnt', 'fDom', 'fCif'].forEach(function (id) { if ($('#' + id)) $('#' + id).oninput = actualizarHuecos; });
     if ($('#dEntidad')) $('#dEntidad').addEventListener('toggle', actualizarHuecos);
-    $('#aCond').onclick = function (e) { e.preventDefault(); e.stopPropagation(); var d = $('#doc'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+    function abrirCond(e) { if (e) { e.preventDefault(); e.stopPropagation(); } var d = $('#doc'); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+    $('#aCond').onclick = abrirCond; $('#bLeer').onclick = abrirCond;
+    // 2.26.0: no se acepta sin haber abierto las condiciones y llegado al final
+    $('#doc').addEventListener('toggle', function () { if (this.open && !leidas) { $('#bLeido').hidden = false; vigilarFin(); } });
+    $('#bLeido').onclick = function () { marcarLeidas(); $('#lAcepto').scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+    $('#lAcepto').addEventListener('click', function (e) { if (!leidas) { e.preventDefault(); toast('Primero lea las condiciones.', true); abrirCond(); } });
     $('#kAcepto').onchange = function () { if (this.checked && !$('#dFirma').open) $('#dFirma').open = true; };
     actualizarHuecos();
     if (ED) enlazarPresupuesto();
     enlazarPago();
     prepararPad();
     $('#bBorrar').onclick = function () { trazos = []; dibujar(); actualizarResumenFirma(); };
+    if (leidas) marcarLeidas();
     $('#bFirmar').onclick = enviar;
   }
   function actualizarHuecos() {
@@ -484,11 +493,23 @@
       s.className = 'zf-sum-izq' + (ok ? '' : ' falta');
     }
   }
+  var leidas = false;
+  function marcarLeidas() {
+    leidas = true;
+    $('#kAcepto').disabled = false; $('#avLeer').hidden = true; $('#bLeido').hidden = true;
+  }
+  function vigilarFin() {  // cuenta como leído al ver el final del texto
+    var fin = $('#docFin');
+    if (!('IntersectionObserver' in window)) return;
+    var io = new IntersectionObserver(function (es) { if (es[0].isIntersecting) { io.disconnect(); marcarLeidas(); } });
+    io.observe(fin);
+  }
   function hayFirma() { return trazos.reduce(function (n, t) { return n + t.length; }, 0) >= 8; }
   function actualizarResumenFirma() {
     var s = $('#sFirma'); if (!s) return;
     var ok = hayFirma();
-    s.textContent = ok ? '③ ✓ Firmado · Volver a firmar' : '③ ✍ Pulse aquí para firmar';
+    s.textContent = ok ? '③ ✓ Firmado' : '③ ✍ Pulse aquí para firmar';
+    var bb = $('#bBorrar'); if (bb) bb.disabled = !trazos.length;
     s.className = 'zf-firma-sum' + (ok ? ' ok' : '');
   }
 
@@ -548,6 +569,7 @@
     var ent = entAbierta && $('#fEnt') ? $('#fEnt').value.trim() : '';
     var tel = $('#fTel') ? $('#fTel').value.trim() : '', mail = $('#fMail') ? $('#fMail').value.trim() : '';
     if (nom.length < 2) { $('#dDatos').open = true; $('#fNom').focus(); return toast('Escriba su nombre para firmar.', true); }
+    if (!leidas) { $('#doc').open = true; $('#doc').scrollIntoView({ behavior: 'smooth', block: 'start' }); return toast('Primero lea las condiciones.', true); }
     if (!$('#kAcepto').checked) return toast('Marque la casilla obligatoria para poder firmar.', true);
     if (!hayFirma()) { $('#dFirma').open = true; $('#dFirma').scrollIntoView({ behavior: 'smooth', block: 'center' }); return toast('Firme con el dedo dentro del recuadro.', true); }
     var firma = rutaFirma(), img = !!($('#kImg') && $('#kImg').checked), com = !!($('#kCom') && $('#kCom').checked);

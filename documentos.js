@@ -120,7 +120,7 @@
       kv('Entidad', [g.entidad, g.cif, g.direccion, g.representante, g.cargo].filter(Boolean).join(' · ')) + kv('Personas', (p.adultos || 0) + ' adultos · ' + (p.ninos || 0) + ' niños · ' + (p.bebes || 0) + ' bebés') +
       kv('Habitaciones', [h.matrimonios && h.matrimonios + ' matrimonios', h.comparten && h.comparten + ' compartidas', h.individual && h.individual + ' individuales', h.literas && h.literas + ' en literas', h.movilidad && h.movilidad + ' con movilidad reducida', h.observaciones,
         (h.eleccion || []).length && 'elegidas: ' + h.eleccion.map(function (a) { return a.habitacion + ' (' + a.personas + ')'; }).join(', ')].filter(Boolean).join(' · ')) +
-      kv('Alergias (anónimas)', d.archivado ? 'Archivadas el ' + legible(d.archivado) : (f.alergias || []).map(function (a) { return a.persona + ': ' + (a.alergenos || []).concat(a.otras ? [a.otras] : []).join(', '); }).join(' · ')) + '</table>' +
+      kv(/^[A-Z]{1,2}$/.test(((f.alergias || [])[0] || {}).persona || 'A') ? 'Alergias (anónimas)' : 'Alergias', d.archivado ? 'Archivadas el ' + legible(d.archivado) : (f.alergias || []).map(function (a) { return a.persona + ': ' + (a.alergenos || []).concat(a.otras ? [a.otras] : []).join(', '); }).join(' · ')) + '</table>' +
       '<h4>Servicios por día</h4><table class="hd-tabla">' + Object.keys(por).sort().map(function (t) { return kv(corto(t), por[t].join(' · ')); }).join('') + '</table></div>';
   }
   // ================= 2.21.0 · PLANTILLA ÚNICA =================
@@ -234,7 +234,7 @@
       h2('Servicios y salas') + tabla([['Día', 'l']].concat(COMIDAS.map(function (x) { return [x, '']; }), [['Noche', ''], ['Salas', 'l']]), dias(d.entrada, d.salida).map(function (t) {
         var o = por[t] || {}; return ['<b class="nd-nw">' + esc(corto(t)) + '</b>'].concat(COMIDAS.concat(['Noche']).map(function (s) { return o[s] ? esc(o[s]) : '—'; }), [esc((o.salas || []).join(', ')) || '—']);
       })) +
-      h2('Alergias e intolerancias') + (d.archivado ? '<p>Archivadas el ' + legible(d.archivado) + '.</p>' : al.length ? al.map(function (a) { return '<div><b>Persona ' + esc(a.persona) + ':</b> ' + esc((a.alergenos || []).concat(a.otras ? [a.otras] : []).join(', ')) + '</div>'; }).join('') : '<p>Ninguna.</p>');
+      h2('Alergias e intolerancias') + (d.archivado ? '<p>Archivadas el ' + legible(d.archivado) + '.</p>' : al.length ? al.map(function (a) { return '<div><b>' + (/^[A-Z]{1,2}$/.test(a.persona) ? 'Persona ' : '') + esc(a.persona) + ':</b> ' + esc((a.alergenos || []).concat(a.otras ? [a.otras] : []).join(', ')) + '</div>'; }).join('') : '<p>Ninguna.</p>');
     if (f.servicios && f.servicios.some(function (x) { return x.servicio === 'Noche'; }) || el.length || h.observaciones) {
       cuerpo += h2('Habitaciones') + '<p>' + (el.length ? el.map(function (a) { return '<b>' + a.habitacion + '</b> (' + a.personas + ')'; }).join(' · ') + ' — ' + pl(n, 'persona', 'personas') + ' en ' + pl(el.length, 'habitación', 'habitaciones') + '. Es una propuesta: la Casa la revisa y confirma.' : 'Sin indicar: reparte la Casa.') + '</p>' + (extra.plano || '') +
         (h.observaciones ? '<p><b>Observaciones:</b> ' + esc(h.observaciones) + '</p>' : '');
