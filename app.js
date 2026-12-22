@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.31.0'; // 2.31.0
+  var VERSION = '2.32.0'; // 2.32.0
   var VERSION_FECHA = '22/12/2026'; // 2.28.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -2180,7 +2180,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (!sv.length) return 'Aún no hay servicios apuntados. Rellénalos para preparar el presupuesto.';
     var c = { Desayuno: 0, Comida: 0, Cena: 0, Noche: 0 };
     sv.forEach(function (x) { if (c[x.servicio] != null) c[x.servicio] += (x.adultos || 0) + (x.ninos || 0) + (x.bebes || 0); });
-    return c.Noche + ' pernoctaciones · ' + c.Desayuno + ' desayunos · ' + c.Comida + ' comidas · ' + c.Cena + ' cenas';
+    // 2.32.0: personas y noches, no sumas de servicios (confundían con el número de personas)
+    var pax = 0, noches = {};
+    sv.forEach(function (x) { if (c[x.servicio] != null) pax = Math.max(pax, (x.adultos || 0) + (x.ninos || 0) + (x.bebes || 0)); if (x.servicio === 'Noche') noches[x.fecha] = 1; });
+    var n = Object.keys(noches).length;
+    return pax + (pax === 1 ? ' persona' : ' personas') + (n ? ' · ' + n + (n === 1 ? ' noche' : ' noches') : '');
   }
 
   function pintarServicios(id) {
