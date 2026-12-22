@@ -142,3 +142,19 @@ body.con-guia { overflow: hidden; }
 .just-pie { flex: none; display: flex; flex-direction: column; gap: 9px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px)); background: #fff; border-top: 1px solid #E0D9CF; }
 .just-pie button { flex: none; width: 100%; max-width: 460px; min-height: 52px; margin: 0 auto; border-radius: 12px; font: 700 17px Arial, Helvetica, sans-serif; cursor: pointer; } .just-pie .b-sec { min-height: 46px; font-size: 16px; }
 .just-mal { margin: 0; text-align: center; font-size: 15px; font-weight: 700; color: #A3261B; } .just-mal:empty { display: none; }
+
+/* 2.27.0 · Los tres pasos (modelo B) */
+.tp .guia-img { padding-left: 18px; padding-right: 18px; }
+.tp h1 { margin: 14px 0 22px; font: 700 22px Georgia, 'Gelasio', serif; color: #4A1A0C; }
+.tp-barra { list-style: none; margin: 0 auto 8px; padding: 0; max-width: 420px; display: flex; position: relative; }
+.tp-barra::before { content: ''; position: absolute; top: 21px; left: 16.6%; right: 16.6%; height: 3px; background: #E0D3CB; }
+.tp-barra li { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; position: relative; }
+.tp-num { width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 700 19px Arial, Helvetica, sans-serif; background: #fff; border: 2px solid #CDBDB2; color: #8A7A72; }
+.tp-txt { margin-top: 8px; font: 15px/1.25 Arial, Helvetica, sans-serif; color: #6F6058; padding: 0 4px; }
+li.tp-aqui .tp-num { background: #85200C; border-color: #85200C; color: #fff; }
+li.tp-aqui .tp-txt { color: #85200C; font-weight: 700; }
+li.tp-hecho .tp-num { background: #F3E6E1; border-color: #C9A79C; color: #85200C; }
+.tp-marca { margin-top: 6px; font: 700 13px Arial, Helvetica, sans-serif; color: #85200C; }
+.tp-ahora { max-width: 420px; margin: 18px auto 16px; text-align: left; background: #FAECE7; border-radius: 14px; padding: 16px 18px; color: #4A1A0C; }
+.tp-ahora b { display: block; font: 700 18px Arial, Helvetica, sans-serif; margin-bottom: 8px; }
+.tp-ahora ul { margin: 0; padding-left: 20px; font: 17px/1.6 Arial, Helvetica, sans-serif; }

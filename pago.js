@@ -114,6 +114,6 @@
     $('#fgGrupo').textContent = d.reserva.grupo + ' · ' + legible(d.reserva.entrada) + (d.reserva.entrada === d.reserva.salida ? '' : ' a ' + legible(d.reserva.salida));
     if (terminado()) return pantallaFinal();
     pintar();
-    if (!guiaVista()) verGuia(recordarGuia);
+    if (!guiaVista()) DOCS.tresPasos(3, ['Ver la liquidación', 'Hacer la transferencia y subir el justificante', 'Darnos vuestra opinión, si queréis'], function () { verGuia(recordarGuia); });  // 2.27.0
   }).catch(function (e) { mensaje(e.codigo === 'ENLACE' ? 'Enlace no válido' : 'No se pudo abrir', e.message || 'Intentadlo de nuevo más tarde.'); });
 })();

@@ -325,6 +325,26 @@
     var u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = String(nombre).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90) + '.pdf';
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
   }
+  // ---------------- 2.27.0 · Los tres pasos, con «Estáis aquí» (modelo B). Sale antes de la infografía de cada enlace. ----------------
+  var PASOS3 = ['Reserva', 'Preparación de la Casa', 'Salida y pago'];
+  function tresPasos(n, tareas, seguir) {
+    var d = document.createElement('div');
+    d.className = 'guia tp'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'tpTit');
+    d.innerHTML = '<div class="guia-img"><div class="fg-marca"><img src="icons/icon-192.png" alt=""><span>Casa de Espiritualidad<br><b>María Madre</b></span></div>' +
+      '<h1 id="tpTit">Vuestra estancia, en 3 pasos</h1>' +
+      '<ol class="tp-barra">' + PASOS3.map(function (t, i) {
+        var e = i + 1 < n ? 'hecho' : i + 1 === n ? 'aqui' : 'luego';
+        return '<li class="tp-' + e + '"' + (e === 'aqui' ? ' aria-current="step"' : '') + '><span class="tp-num">' + (e === 'hecho' ? '✓' : i + 1) + '</span><span class="tp-txt">' + esc(t) + '</span>' +
+          (e === 'aqui' ? '<span class="tp-marca">▲ Estáis aquí</span>' : '') + '</li>';
+      }).join('') + '</ol>' +
+      '<div class="tp-ahora"><b>Ahora os toca</b><ul>' + tareas.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div></div>' +
+      '<div class="guia-pie"><button type="button" class="b-pri">Entendido</button></div>';
+    var b = d.querySelector('button');
+    b.onclick = function () { d.remove(); document.body.classList.remove('con-guia'); if (seguir) seguir(); };
+    document.body.classList.add('con-guia'); document.body.appendChild(d);
+    b.focus({ preventScroll: true });
+  }
+
   window.DOCS = { hoja: hoja, condicionesVistas: condicionesVistas, formulario: formulario, formularioNuevo: formularioNuevo, contrato: contrato, marco: marco, h2: h2, datos: datos, tabla: tabla, kv: kv, plano: planoDoc,
-    cargarPdf: cargarPdf, pdfBlob: pdfBlob, base64: base64, bajar: bajar, aPagar: aPagar, igual: igual, TITULO: TITULO };
+    cargarPdf: cargarPdf, pdfBlob: pdfBlob, base64: base64, bajar: bajar, aPagar: aPagar, igual: igual, TITULO: TITULO, tresPasos: tresPasos };
 })();

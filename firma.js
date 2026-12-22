@@ -53,7 +53,7 @@
     if (d.editable) ED = { pax: Object.assign({ adultos: 0, ninos: 0, bebes: 0 }, d.editable.pax), quitadas: {} };
     if (ED) (d.editable.quitadas || []).forEach(function (k) { ED.quitadas[k] = true; });
     function empezar() { pintar(); avisoInicial(); }  // 2.20.0
-    if (guiaVista()) empezar(); else verGuia(function () { recordarGuia(); empezar(); });  // 2.15.0
+    if (guiaVista()) empezar(); else DOCS.tresPasos(1, ['Revisar el presupuesto', 'Leer las condiciones', 'Aceptar y firmar con el dedo'].concat(INFO.sinFianza ? [] : ['Pagar la fianza y subir el justificante']), function () { verGuia(function () { recordarGuia(); empezar(); }); });  // 2.15.0 · 2.27.0: antes, los tres pasos
   }).catch(function (e) {
     mensaje(e.codigo === 'ENLACE' ? 'Enlace no válido' : 'No se pudo abrir', e.message || 'Inténtelo de nuevo más tarde.');
   });
