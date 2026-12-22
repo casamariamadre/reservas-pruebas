@@ -1632,3 +1632,10 @@ button.aviso-arch { display: block; width: 100%; text-align: left; border: 0; fo
 .fase .mas-op .plano { margin-left: -8px; margin-right: -8px; }
 .opi-todo { margin: 6px 0 0; } .opi-todo div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 10px; padding: 6px 0; border-top: 1px solid var(--linea); font-size: 14.5px; }
 .opi-todo dt { color: var(--texto-2); } .opi-todo dd { margin: 0; overflow-wrap: anywhere; } .opi-todo .mal dd { font-weight: 700; color: #A3261B; } .opi-todo .nada dd { color: var(--texto-2); }
+
+/* 2.31.0 · Gestionar: «Editar» en la cabecera del paso 1 y subpasos en árbol */
+.fase > summary { position: relative; }
+.fase > summary .fase-editar { margin-left: auto; flex: none; min-height: 40px; padding: 0 16px; border-radius: 10px; font-weight: 700; }
+.fase .sub-pasos { margin: 4px 0 8px 22px; padding-left: 16px; border-left: 2px solid #E0D3CB; }
+.fase .sub-pasos > li { position: relative; }
+.fase .sub-pasos > li::before { content: ''; position: absolute; left: -16px; top: 20px; width: 12px; border-top: 2px solid #E0D3CB; }
