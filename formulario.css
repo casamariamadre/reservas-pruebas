@@ -386,3 +386,14 @@ input.in-ocre:focus { border-color: #9A5B00; box-shadow: 0 0 0 3px rgba(201, 138
 .doc-fin { margin: 18px 14px 6px; padding-top: 10px; border-top: 1px dashed #CDBDB2; text-align: center; font-size: 13px; color: #8A7A72; }
 .doc-leido { display: block; width: calc(100% - 28px); min-height: 48px; margin: 6px 14px 16px; border-radius: 10px; font-size: 16px; }
 .doc-leido[hidden] { display: none; }
+/* 2.36.0: horas que se ven que se pueden cambiar; total por servicio */
+.hora-cambiar { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1.5px solid #85200C; border-radius: 10px; background: #fff; cursor: pointer; }
+.hora-cambiar span { font-size: 18px; line-height: 1; }
+.hora-cambiar input { flex: 1; min-width: 0; border: 0 !important; background: transparent !important; font-size: 16px; font-weight: 700; padding: 6px 0 !important; min-height: 36px; }
+.hora-cambiar em { font-style: normal; font-size: 12px; font-weight: 700; color: #85200C; text-decoration: underline; }
+.card-horas .horas-fila { grid-template-columns: 1fr 190px; }
+table.g .sv-tot { border-left: 2px solid #85200C; font-size: 14px; color: #1A1A1A; }
+table.g th.sv-tot { color: #85200C; }
+
+.hora-cambiar input { position: relative; }
+.hora-cambiar input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: auto; height: auto; opacity: 0; cursor: pointer; }

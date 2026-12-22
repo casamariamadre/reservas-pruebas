@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.35.0'; // 2.35.0
+  var VERSION = '2.36.0'; // 2.36.0
   var VERSION_FECHA = '22/12/2026'; // 2.28.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -1177,11 +1177,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var verF = bIr('Ver lo recibido', 'formulario/' + idq + '?' + q('formulario')), cerrarF = { txt: f && f.estado === 'Cerrado' ? 'Volver a abrir el formulario' : 'Cerrar el formulario', fn: function () { alternarFormulario(r); } }, reenF = { txt: 'Reenviar el enlace', fn: envF.fn };
       var FM = { id: 'formulario', t: 'Formulario', mas: [] };
       if (!f) Object.assign(FM, fuera ? { e: 'pend', txt: 'No se envió', cq: '', opc: true } : { e: 'pend', txt: 'Sin enviar', cq: '', desde: fechaAvisoForm(r.entrada), main: { txt: 'Enviar al grupo', fn: envF.fn }, sig: toca ? 'Enviar el formulario al grupo' : '' });
-      else if (f.estado === 'Recibido') Object.assign(FM, { e: 'aviso', txt: 'Recibido · falta revisar y aplicar', cq: cuandoQuien(recF) || fechaCorta(f.enviadoEl) + ' · Grupo', main: bIr('Revisar y aplicar', 'formulario/' + idq + '?' + q('formulario')), sig: 'Revisar y aplicar el formulario', mas: fuera ? [] : [reenF, cerrarF] });
-      else if (f.estado === 'Aplicado' || f.datos) Object.assign(FM, { e: 'ok', txt: f.estado === 'Aplicado' ? 'Recibido y aplicado' : 'Recibido', cq: f.estado === 'Aplicado' ? cuandoQuien(apl) : fechaCorta(f.enviadoEl) + ' · Grupo', mas: [verF].concat(fuera ? [] : f.estado === 'Cerrado' ? [cerrarF] : [reenF, cerrarF]) });
+      else if (f.estado === 'Recibido') Object.assign(FM, { e: 'aviso', txt: 'Recibido · falta revisar y aplicar', cq: cuandoQuien(recF) || fechaCorta(f.enviadoEl) + ' · Grupo', main: bIr('Revisar y aplicar', 'formulario/' + idq + '?' + q('formulario')), sig: 'Revisar y aplicar el formulario', mas: fuera ? [] : [reenF] });
+      else if (f.estado === 'Aplicado' || f.datos) Object.assign(FM, { e: 'ok', txt: f.estado === 'Aplicado' ? 'Recibido y aplicado' : 'Recibido', cq: f.estado === 'Aplicado' ? cuandoQuien(apl) : fechaCorta(f.enviadoEl) + ' · Grupo', mas: [verF].concat(fuera ? [] : f.estado === 'Cerrado' ? [cerrarF] : [reenF]) });
       else if (f.estado === 'Cerrado' || fuera) Object.assign(FM, { e: 'pend', txt: 'Sin respuesta del grupo', cq: '', opc: true, mas: fuera ? [] : [cerrarF] });
-      else if (sinEnv) Object.assign(FM, { e: 'ahora', falta: true, txt: 'Falta enviarlo', cq: '', main: { txt: 'Enviar al grupo', fn: envF.fn }, sig: toca ? 'Enviar el formulario al grupo' : '', mas: [cerrarF] });
-      else Object.assign(FM, { e: 'ahora', txt: 'Enviado · esperando al grupo', cq: cuandoQuien(env), espera: true, mas: [reenF, cerrarF] });
+      else if (sinEnv) Object.assign(FM, { e: 'ahora', falta: true, txt: 'Falta enviarlo', cq: '', main: { txt: 'Enviar al grupo', fn: envF.fn }, sig: toca ? 'Enviar el formulario al grupo' : '', mas: [] });
+      else Object.assign(FM, { e: 'ahora', txt: 'Enviado · esperando al grupo', cq: cuandoQuien(env), espera: true, mas: [reenF] });  // 2.36.0: sin «Cerrar el formulario»
       P.push(FM);
     }
     // Habitaciones (solo con alojamiento)
@@ -2694,9 +2694,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function textoMensaje(r, cual, enlace) {
     var t = cfg('mensaje.' + cual) || (cual === 'presupuesto_dia' ? 'Hola, {responsable}:\n\nOs adjuntamos el presupuesto de vuestra actividad en la Casa María Madre ({fechas}).\n\nUn saludo,\nCasa María Madre' : '');
     if (cual === 'liquidacion') {  // 2.23.0: sin enlace (grupos de día) va el PDF adjunto; sin nada que pagar, no se pide justificante
-      var emLiq = ultValidada(r, 'liquidacion'), reLiq = /Tocad la imagen(?: o el enlace)? para ver (?:la liquidación|el pago)[^\n]*/;  // 2.28.0: también el texto corto
+      var emLiq = ultValidada(r, 'liquidacion'), reLiq = /Tocad (?:la imagen(?: o el enlace)?|el enlace) para ver (?:la liquidación|el pago)[^\n]*/;  // 2.36.0: también «el enlace»  // 2.28.0: también el texto corto
       if (!enlace) t = t.replace(reLiq, 'Os adjuntamos la liquidación. Podéis pagarla en los {dias_pago} días siguientes en la cuenta {iban}. Cuando hagáis el pago, enviadnos el justificante respondiendo a este mensaje.');
-      else if (emLiq && String(emLiq.importe) !== '' && Number(emLiq.importe) <= 0) t = t.replace(reLiq, 'Tocad la imagen para ver la liquidación: no queda nada por pagar.');
+      else if (emLiq && String(emLiq.importe) !== '' && Number(emLiq.importe) <= 0) t = t.replace(reLiq, 'Tocad el enlace para ver la liquidación: no queda nada por pagar.');
     }
     var tieneHuecoEnlace = /\{enlace\}/.test(t);
     var resp = String(r.responsable || '').trim();

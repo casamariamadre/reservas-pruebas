@@ -252,18 +252,21 @@
       '</div></details></div>');
   }
 
+  /** 2.36.0: total de un servicio en toda la estancia (como en «Servicios previstos»). */
+  function totalSv(sv) { var n = 0; Object.keys(F.servMap).forEach(function (k) { if (k.split('|')[1] === sv) n += +F.servMap[k] || 0; }); return n ? '<b>' + n + '</b>' : '—'; }
   function paso2() {
     var ds = dias(), pos = serviciosPosibles();
     var filas = comidas().map(function (c) { return c[0]; }).concat(aloj() ? ['Noche'] : []).map(function (sv) {
       return '<tr><th class="l">' + sv + '</th>' + ds.map(function (t) {
         var k = t + '|' + sv;
         return '<td>' + (pos[k] ? '<input type="text" inputmode="numeric" data-sv="' + k + '" aria-label="' + sv + ' ' + corto(t) + '" value="' + (F.servMap[k] || 0) + '">' : '—') + '</td>';
-      }).join('') + '</tr>';
+      }).join('') + '<td class="sv-tot" data-tot="' + sv + '">' + totalSv(sv) + '</td></tr>';  // 2.36.0
     }).join('');
     var salas = INFO.salas.map(function (sa) {
       return '<tr><th class="l">' + sa + '</th>' + ds.map(function (t) { var k = t + '|' + sa; return '<td><input type="checkbox" data-sala="' + k + '" aria-label="' + sa + ' ' + corto(t) + '"' + (F.salaSet[k] ? ' checked' : '') + '></td>'; }).join('') + '</tr>';
     }).join('');
     var cab = '<tr><th></th>' + ds.map(function (t) { return '<th>' + corto(t) + '</th>'; }).join('') + '</tr>';
+    var cabS = cab.replace('</tr>', '<th class="sv-tot">Total</th></tr>');  // 2.36.0
     var gratis = aj('edad.gratis_hasta') || '4', adulto = aj('edad.adulto_desde') || '9';
     // 2.6.11: niños y bebés solo si el grupo dice que hay menores (abierto si ya hay alguno)
     if (F.personas.ninos || F.personas.bebes) F.menores = true; else if (F.menores == null) F.menores = false;
@@ -271,8 +274,8 @@
     return '<div><h2>Personas y servicios</h2><div class="hint">Solo el número de personas: no necesitamos la lista de nombres ni edades.</div></div>' +
       '<div class="card card-horas"><div class="card-tit pri">Llegada y salida *</div>' +  // 2.7.0
       '<div class="hint" style="margin-bottom:6px">Imprescindible: según estas horas se preparan las comidas.</div>' +
-      '<div class="horas-fila"><label class="f" for="hLleg">Llegada · ' + corto(rr.entrada) + '</label><input id="hLleg" type="time" value="' + esc(F.horas.entrada) + '"></div>' +
-      '<div class="horas-fila"><label class="f" for="hSal">Salida · ' + corto(rr.salida) + '</label><input id="hSal" type="time" value="' + esc(F.horas.salida) + '"></div>' +
+      '<div class="horas-fila"><label class="f" for="hLleg">Llegada · ' + corto(rr.entrada) + '</label><label class="hora-cambiar"><span aria-hidden="true">🕒</span><input id="hLleg" type="time" value="' + esc(F.horas.entrada) + '"><em>Cambiar</em></label></div>' +  // 2.36.0
+      '<div class="horas-fila"><label class="f" for="hSal">Salida · ' + corto(rr.salida) + '</label><label class="hora-cambiar"><span aria-hidden="true">🕒</span><input id="hSal" type="time" value="' + esc(F.horas.salida) + '"><em>Cambiar</em></label></div>' +
       '<label class="conf-horas"><input type="checkbox" id="hConf"' + (F.horasOk ? ' checked' : '') + '> Confirmamos la hora de llegada y la de salida</label></div>' +
       '<div class="card">' + stepper('adultos', F.personas.adultos, 'Adultos', 'Desde ' + adulto + ' años') +
       '<div style="font-size:14px;margin-top:12px">¿Hay menores de ' + adulto + ' años en el grupo?</div>' +
@@ -281,7 +284,7 @@
       stepper('bebes', F.personas.bebes, 'Niños de 0 a ' + gratis + ' años', 'Gratis') : '') +
       (F.personas.bebes ? '<div class="hint" style="padding:8px 0 2px">' + AVISO_BEBES + '</div>' : '') + '</div>' +
       '<div class="card"><div class="card-tit">¿Cuántos en cada servicio?</div><div class="hint" style="margin-bottom:6px">Ya está rellenado con el total de personas según el horario' + (F.personas.bebes ? ', <b>incluidos los niños de 0 a ' + gratis + ' años</b>' : '') + '. Cambiad solo lo que no sea así.</div>' +
-      '<div class="tabla-wrap"><table class="g">' + cab + filas + '</table></div></div>' +
+      '<div class="tabla-wrap"><table class="g">' + cabS + filas + '</table></div></div>' +
       '<div class="card"><div class="card-tit">Salas</div><div class="hint" style="margin-bottom:6px">Marcad los días que necesitáis cada espacio.</div><div class="tabla-wrap"><table class="g">' + cab + salas + '</table></div></div>' +
       '<div class="card"><div class="card-tit">Alergias e intolerancias</div><div class="hint">Para la cocina. Poned solo el nombre de pila de cada persona, sin apellidos: así distinguimos bien su plato.</div>' +
       '<div style="font-size:14px;margin-top:10px">¿Alguna persona del grupo tiene alergias?</div>' +
@@ -453,10 +456,11 @@
       '<b>Alergias:</b> ' + (al.length ? al.map(function (a, i) { return (a.nombre || letra(i)) + ': ' + a.alergenos.concat(a.otras ? [a.otras] : []).join(', '); }).join(' · ') : 'ninguna') + '<br>' +
       '</div>' + htmlPresupuesto() +
       // 2.1.0: sin casillas; solo la información básica de protección de datos y un enlace a la completa
+      (INFO.firmado ? '' :  // 2.36.0: firmadas las condiciones, la protección de datos ya está aceptada
       '<div class="card"><div class="card-tit">Protección de datos</div>' +
       '<div class="hint" style="margin-bottom:4px">' + esc(TX.basico || 'Los datos se usan solo para gestionar vuestra estancia en la Casa.') + '</div>' +
       leerMas('Leer la información completa', TX.datos) +
-      (TX.autorizacion ? '<div class="hint" style="margin-top:6px">' + esc(TX.autorizacion) + '</div>' : '') + '</div>' +
+      (TX.autorizacion ? '<div class="hint" style="margin-top:6px">' + esc(TX.autorizacion) + '</div>' : '') + '</div>') +
       '<div class="hint" style="text-align:center">' + (INFO.firmado || !aloj() ? 'Al enviar, la Casa recibe los datos y lo prepara todo.' : 'Al enviar, la Casa recibe los datos. Después os enviará el presupuesto y las condiciones para aceptarlos.') + '</div>';
   }
 
@@ -553,6 +557,7 @@
       };
     });
     if ($('#hConf')) $('#hConf').onchange = function () { leer(); F.horasOk = this.checked; };
+    $$('[data-sv]').forEach(function (e) { e.addEventListener('input', function () { F.servMap[e.dataset.sv] = num(e.value); var sv = e.dataset.sv.split('|')[1], c = document.querySelector('[data-tot="' + sv + '"]'); if (c) c.innerHTML = totalSv(sv); }); });  // 2.36.0
     $$('[data-men]').forEach(function (b) {  // 2.6.11
       b.onclick = function () {
         leer();

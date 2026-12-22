@@ -1,6 +1,6 @@
 /* Guarda la app en el móvil para que abra rápido y sin conexión.
    Al publicar cambios, sube el número de VERSION para que los móviles se actualicen. */
-var VERSION = 'mmp-v2.35.0'; // 2.33.0
+var VERSION = 'mmp-v2.36.0'; // 2.33.0
 var ARCHIVOS = ['./', 'index.html', 'styles.css', 'plantilla.css', 'database.js', 'documentos.js', 'app.js', 'config.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png'];
 
