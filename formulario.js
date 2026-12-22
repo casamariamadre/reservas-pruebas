@@ -35,7 +35,7 @@
     $('#fgGrupo').textContent = r.grupo + ' · ' + legible(r.entrada) + ' a ' + legible(r.salida);
     preparar();
     if (INFO.firmado) F.grupo = {};  // 2.22.0: valen los de las condiciones firmadas
-    if (INFO.enviado || guiaVista()) pintar(); else DOCS.tresPasos(2, ['Decirnos a qué hora llegáis y os vais', 'Cuántos sois y si hay alergias'].concat(aloj() ? ['Cómo os repartís en las habitaciones'] : []), function () { verGuia(function () { recordarGuia(); pintar(); }); });  // 2.22.0 · 2.27.0
+    if (INFO.enviado) pintar(); else DOCS.tresPasos(2, ['Decirnos a qué hora llegáis y os vais', 'Cuántos sois y si hay alergias'].concat(aloj() ? ['Cómo os repartís en las habitaciones'] : []), function () { if (guiaVista()) pintar(); else verGuia(function () { recordarGuia(); pintar(); }); });  // 2.22.0 · 2.29.0: los tres pasos, siempre hasta enviarlo
   }).catch(function (e) {
     mensaje(e.codigo === 'ENLACE' ? 'Enlace no válido' : 'No se pudo abrir', e.message || 'Intentadlo de nuevo más tarde.');
   });

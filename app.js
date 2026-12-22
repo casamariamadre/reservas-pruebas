@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.28.0'; // 2.28.0
+  var VERSION = '2.29.0'; // 2.29.0
   var VERSION_FECHA = '22/12/2026'; // 2.28.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -2178,8 +2178,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div class="tarjeta"><h2>Personas</h2>' +
       '<label class="campo"><span>¿Hay menores de ' + (cfg('edad.adulto_desde') || 9) + ' años en el grupo?</span></label><div class="segmento" id="svMen" style="margin-bottom:12px"><button type="button" data-m="No">No</button><button type="button" data-m="Sí">Sí</button></div>' +
       '<div class="sv-pers">' + num('pA', maxA, 'Adultos (desde ' + (cfg('edad.adulto_desde') || 9) + ' años)') + num('pN', maxN, 'Niños de ' + ((+cfg('edad.gratis_hasta') || 4) + 1) + ' a ' + ((+cfg('edad.adulto_desde') || 9) - 1), 'sv-menor') + num('pB', maxB, 'Niños de 0 a ' + (cfg('edad.gratis_hasta') || 4) + ' (gratis)', 'sv-menor') + '</div>' +
-      '<button type="button" class="btn sec ancho" id="svAuto" style="margin-top:10px">Rellenar todos los días según el horario</button>' +
-      '<p class="sub" style="margin:8px 0 0;font-size:13px">Pone estas personas en cada comida y noche que cae dentro de la estancia. Después puedes corregir cualquier día.</p>' +
+      '<p class="sub" style="margin:8px 0 0;font-size:13px">Al cambiar estas personas, se cambian en todas las comidas y noches marcadas. Después puedes corregir cualquier día.</p>' +  // 2.29.0: sin «Rellenar»
       (aloj ? '<h3 style="margin:16px 0 4px">Precio cerrado (opcional)</h3><div class="dos sv-pc">' +
         campo('pcA', 'Por adulto y noche (€)', g.precioAdulto, ' inputmode="decimal" maxlength="12" placeholder="—"') +
         '<div class="sv-menor">' + campo('pcN', 'Por niño y noche (€)', g.precioNino, ' inputmode="decimal" maxlength="12" placeholder="—"') + '</div></div>' +
@@ -2247,8 +2246,22 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     };
     vista.oninput = function () { if ($('#svTotal')) total(); };
     $$('.sv-salas input').forEach(function (e) { e.onchange = function () { e.parentNode.classList.toggle('activo', e.checked); total(); }; });
-    $('#svAuto').onclick = function () {
+    // 2.29.0: cambiar las personas de arriba cambia al momento todas las comidas y noches marcadas (sin marcadas, según el horario)
+    function aplicarPersonas() {
       var a = v('pA'), n = v('pN'), b = v('pB');
+      if (!(a || n || b)) return;  // mientras se borra para escribir otro número
+      var hay = false;
+      dias.forEach(function (t) { COMIDAS.concat([['Noche']]).forEach(function (c) { if (v('a_' + t + '_' + c[0]) || v('n_' + t + '_' + c[0]) || v('b_' + t + '_' + c[0])) hay = true; }); });
+      if (hay) {
+        dias.forEach(function (t) {
+          COMIDAS.concat([['Noche']]).forEach(function (c) {
+            var k = '_' + t + '_' + c[0], ea = document.getElementById('a' + k); if (!ea) return;
+            if (!(v('a' + k) || v('n' + k) || v('b' + k))) return;
+            ea.value = a || ''; document.getElementById('n' + k).value = n || ''; document.getElementById('b' + k).value = b || '';
+          });
+        });
+        return total();
+      }
       dias.forEach(function (t, i) {
         COMIDAS.forEach(function (c) {
           var dentro = (t > r.entrada || c[1] >= r.horaEntrada) && (t < r.salida || c[1] < r.horaSalida);
@@ -2258,8 +2271,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         var na = document.getElementById('a_' + t + '_Noche'), nn = document.getElementById('n_' + t + '_Noche'), nb = document.getElementById('b_' + t + '_Noche');
         if (na) { na.value = a || ''; nn.value = n || ''; nb.value = b || ''; }
       });
-      total(); toast('Rellenado. Revisa los días y pulsa Guardar.');
-    };
+      total();
+    }
+    ['#pA', '#pN', '#pB'].forEach(function (k) { if ($(k)) $(k).addEventListener('input', aplicarPersonas); });
     $('#svGuardar').onclick = function () {
       if (S.sinConexion) return toast('Sin conexión.', true);
       var g2 = { entidad: $('#gEnt').value, cif: $('#gCif').value, direccion: $('#gDir').value, representante: $('#gRep').value, dni: $('#gDni').value, cargo: $('#gCar').value, senal: $('#gSen').value };

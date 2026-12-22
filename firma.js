@@ -53,33 +53,14 @@
     if (d.editable) ED = { pax: Object.assign({ adultos: 0, ninos: 0, bebes: 0 }, d.editable.pax), quitadas: {} };
     if (ED) (d.editable.quitadas || []).forEach(function (k) { ED.quitadas[k] = true; });
     function empezar() { pintar(); avisoInicial(); }  // 2.20.0
-    if (guiaVista()) empezar(); else DOCS.tresPasos(1, ['Revisar el presupuesto', 'Leer las condiciones', 'Aceptar y firmar con el dedo'].concat(INFO.sinFianza ? [] : ['Pagar la fianza y subir el justificante']), function () { verGuia(function () { recordarGuia(); empezar(); }); });  // 2.15.0 · 2.27.0: antes, los tres pasos
+    // 2.29.0: los tres pasos salen cada vez que se abre, hasta firmar; sin la imagen del paso 1 (lo dice «Ahora os toca»)
+    DOCS.tresPasos(1, [{ h: '<b><i>Revisad</i> el presupuesto</b>: fechas, personas y comidas.' }, { h: '<b><i>Leed</i> las condiciones</b> hasta el final.' }, { h: '<b><i>Aceptad y firmad</i> con el dedo.</b>' }]
+      .concat(INFO.sinFianza ? [] : [{ h: '<b><i>Pagad la fianza</i> y subid el justificante.</b>' }]), empezar);
   }).catch(function (e) {
     mensaje(e.codigo === 'ENLACE' ? 'Enlace no válido' : 'No se pudo abrir', e.message || 'Inténtelo de nuevo más tarde.');
   });
 
-  // ---------------- 2.15.0 (D64) · «¿Qué os toca hacer?»: la infografía, antes del presupuesto y solo la primera vez ----------------
-  // «Entendido» solo pasa de pantalla: no acepta ni firma nada. Se recuerda en el dispositivo, sin guardar el enlace.
-  var CLAVE_GUIA = 'mmp:guiaVista', GUIA_IMG = 'img/que-os-toca-hacer.svg', guiaYa = false;
-  function guiaVista() { try { return guiaYa || !!localStorage.getItem(CLAVE_GUIA); } catch (e) { return guiaYa; } }
-  function recordarGuia() { guiaYa = true; try { localStorage.setItem(CLAVE_GUIA, '1'); } catch (e) {} }
-  function verGuia(seguir) {  // 2.28.0: solo lo de este paso (antes, la imagen de todo el proceso)
-    var P = [['Revisad el presupuesto', 'Las fechas, las personas y las comidas', '<rect x="12" y="6" width="34" height="46" rx="5" fill="#E6EFE0"/><path d="M20 20 H38 M20 30 H38 M20 40 H30" stroke="#D9962E"/>'],
-      ['Leed las condiciones', 'Hasta el final: después se puede aceptar', '<path d="M8 12 Q20 6 29 12 Q38 6 50 12 V48 Q38 42 29 48 Q20 42 8 48Z" fill="#E6EFE0"/><path d="M29 12 V48" stroke="#D9962E"/>'],
-      ['Aceptad y firmad', 'Con el dedo, en el recuadro', '<path d="M8 44 Q16 30 24 40 T40 36 L50 30" stroke="#D9962E"/><path d="M36 10 L48 22 L26 44 L14 46 L16 34Z" fill="#E6EFE0"/>']];
-    if (!INFO.sinFianza) P.push(['Pagad la fianza', 'Y subid el justificante desde aquí', '<rect x="6" y="14" width="46" height="30" rx="5" fill="#E6EFE0"/><path d="M6 24 H52" stroke="#D9962E" stroke-width="5"/><path d="M14 36 H24"/>']);
-    var d = document.createElement('div');
-    d.className = 'guia prep gracias'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'resTit');
-    d.innerHTML = '<div class="guia-img"><div class="fg-marca"><img src="icons/icon-192.png" alt=""><span>Casa de Espiritualidad<br><b>María Madre</b></span></div>' +
-      '<h1 id="resTit">Confirmad vuestra reserva</h1><p class="grac-sub">Es el primer paso, y se hace en unos minutos:</p>' +
-      '<div class="grac-pasos">' + P.map(function (x, i) {
-        return '<div class="grac-paso"><svg width="58" height="58" viewBox="0 0 58 58" fill="none" stroke="#3F6B45" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + x[2] + '</svg><div><b>' + (i + 1) + '. ' + x[0] + '</b><span>' + x[1] + '</span></div></div>';
-      }).join('') + '</div><img class="grac-escena" src="img/casa.svg" width="212" height="124" alt="" style="max-width:212px"></div>' +
-      '<div class="guia-pie"><button type="button" class="b-pri">Empezar</button></div>';
-    d.querySelector('button').onclick = function () { d.remove(); document.body.classList.remove('con-guia'); if (seguir) seguir(); };
-    document.body.classList.add('con-guia'); document.body.appendChild(d);
-    d.querySelector('button').focus({ preventScroll: true });
-  }
+  // 2.29.0: la imagen «¿Qué os toca hacer?» y la del paso 1 ya no salen: lo explican los tres pasos (DOCS.tresPasos).
 
   function mensaje(tit, txt, casa) {
     pie.hidden = true;

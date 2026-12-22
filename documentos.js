@@ -349,7 +349,7 @@
         return '<li class="tp-' + e + '"' + (e === 'aqui' ? ' aria-current="step"' : '') + '><span class="tp-num">' + (e === 'hecho' ? '✓' : i + 1) + '</span><span class="tp-txt">' + esc(t) + '</span>' +
           (e === 'aqui' ? '<span class="tp-marca">▲ Estáis aquí</span>' : '') + '</li>';
       }).join('') + '</ol>' +
-      '<div class="tp-ahora"><b>Ahora os toca</b><ul>' + tareas.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div></div>' +
+      '<div class="tp-ahora"><b>Ahora os toca</b><ul>' + tareas.map(function (t) { return '<li>' + (t && t.h ? t.h : esc(t)) + '</li>'; })  /* 2.29.0: {h} = con negritas */.join('') + '</ul></div></div>' +
       '<div class="guia-pie"><button type="button" class="b-pri">Entendido</button></div>';
     var b = d.querySelector('button');
     b.onclick = function () { d.remove(); document.body.classList.remove('con-guia'); if (seguir) seguir(); };
