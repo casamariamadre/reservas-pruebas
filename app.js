@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.26.0'; // 2.26.0
-  var VERSION_FECHA = '21/12/2026'; // 2.20.0
+  var VERSION = '2.28.0'; // 2.28.0
+  var VERSION_FECHA = '22/12/2026'; // 2.28.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -1751,8 +1751,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<label class="campo"><span>Personas</span><input class="entrada" id="ppN" type="number" inputmode="numeric" min="' + min + '" max="999" autocomplete="off"></label>' +
       '<p class="error-txt" id="ppErr" role="status" style="margin:6px 0 0"></p>' +
       '<p class="sub" style="margin:10px 0 14px">Si aún no lo saben, que lo consulten y vuelvan a llamar: sin un número no se puede hacer la reserva.</p>' +
-      '<div class="fila-btns"><button type="button" class="btn borde" data-r="0">Volver</button><button type="button" class="btn" data-r="1" id="ppSi" disabled>Continuar</button></div>' +
-      '<p style="margin:14px 0 0;text-align:center"><button type="button" class="enlace" data-r="b" style="min-height:44px">Es un bloqueo o descanso de la Casa</button></p>');
+      '<div class="fila-btns"><button type="button" class="btn borde" data-r="0">Volver</button><button type="button" class="btn" data-r="1" id="ppSi" disabled>Continuar</button></div>' );  // 2.28.0: sin el enlace del bloqueo; el tipo se elige después
     var m = $('#modal'), n = $('#ppN');
     function vale() { min = minPersonas(); return personasOk(n.value) && Number(n.value) >= min; }  // por si los ajustes llegan con la ventana abierta
     function seguir() { if (!vale()) return; m.hidden = true; alSeguir(Number(n.value)); }
@@ -1762,7 +1761,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     m.onclick = function (e) {  // tocar fuera no la cierra
       var b = e.target.closest('[data-r]'); if (!b) return;
       if (b.dataset.r === '1') return seguir();
-      m.hidden = true; if (b.dataset.r === 'b') alBloqueo(); else alVolver();
+      m.hidden = true; alVolver();
     };
     n.focus();
   }
@@ -2610,9 +2609,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function textoMensaje(r, cual, enlace) {
     var t = cfg('mensaje.' + cual) || (cual === 'presupuesto_dia' ? 'Hola, {responsable}:\n\nOs adjuntamos el presupuesto de vuestra actividad en la Casa María Madre ({fechas}).\n\nUn saludo,\nCasa María Madre' : '');
     if (cual === 'liquidacion') {  // 2.23.0: sin enlace (grupos de día) va el PDF adjunto; sin nada que pagar, no se pide justificante
-      var emLiq = ultValidada(r, 'liquidacion'), reLiq = /Tocad la imagen o el enlace para ver la liquidación[^\n]*/;
+      var emLiq = ultValidada(r, 'liquidacion'), reLiq = /Tocad la imagen(?: o el enlace)? para ver (?:la liquidación|el pago)[^\n]*/;  // 2.28.0: también el texto corto
       if (!enlace) t = t.replace(reLiq, 'Os adjuntamos la liquidación. Podéis pagarla en los {dias_pago} días siguientes en la cuenta {iban}. Cuando hagáis el pago, enviadnos el justificante respondiendo a este mensaje.');
-      else if (emLiq && String(emLiq.importe) !== '' && Number(emLiq.importe) <= 0) t = t.replace(reLiq, 'Tocad la imagen o el enlace para ver la liquidación. No queda nada por pagar:');
+      else if (emLiq && String(emLiq.importe) !== '' && Number(emLiq.importe) <= 0) t = t.replace(reLiq, 'Tocad la imagen para ver la liquidación: no queda nada por pagar. 👇');
     }
     var tieneHuecoEnlace = /\{enlace\}/.test(t);
     var resp = String(r.responsable || '').trim();

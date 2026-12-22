@@ -144,6 +144,18 @@
   }
   function kv(filas) { return '<table class="nd-tabla nd-kv"><tbody>' + filas.filter(function (f) { return f && f[1]; }).map(function (f) { return '<tr><td class="l">' + f[0] + '</td><td class="l">' + f[1] + '</td></tr>'; }).join('') + '</tbody></table>'; }
 
+  /** 2.28.0: fila «Total» de los servicios, por columnas. Solo en los documentos hechos desde esta versión (lo emitido antes no cambia). */
+  var DESDE_TOTALES = '2026-12-22 21:00';
+  function totalServicios(d, m) {
+    if (!d.borrador && !(String(d.el || '') >= DESDE_TOTALES)) return null;
+    var dd = dias(d.entrada, d.salida);
+    if (dd.length < 2) return null;
+    return ['<b>Total</b>'].concat(COMIDAS.concat(['Noche']).map(function (sv) {
+      var a = 0, n = 0, b = 0;
+      dd.forEach(function (t) { var x = m[t + '|' + sv]; if (x) { a += +x[2] || 0; n += +x[3] || 0; b += +x[4] || 0; } });
+      return a || n || b ? '<b>' + a + '</b>' + (n ? ' <small>+ ' + pl(n, 'niño', 'niños') + '</small>' : '') + (b ? ' <small>+ ' + pl(b, 'bebé', 'bebés') + '</small>' : '') : '—';
+    }), [(function () { var k = dd.filter(function (t) { return SALAS.some(function (s) { return m[t + '|' + s]; }); }).length; return k ? pl(k, 'día', 'días') : '—'; })()]);
+  }
   /** Presupuesto, presupuesto aceptado y liquidación. */
   function hojaNueva(d) {
     var liq = d.modo === 'liquidacion', ace = d.modo === 'aceptado', cond = d.cond || {}, fz = d.fianza || {}, px = d.pax || {}, casa = d.casa || {}, g = cond.gratis || 4, menores = !!(px.ninos || px.bebes);
@@ -159,7 +171,7 @@
       h2(liq ? 'Servicios prestados' : 'Servicios previstos') +
       tabla([['Día', 'l']].concat(COMIDAS.map(function (c) { return [c, '']; }), [['Noche', ''], ['Salas', 'l']]), dias(d.entrada, d.salida).map(function (t) {
         return ['<b class="nd-nw">' + esc(corto(t)) + '</b>'].concat(COMIDAS.concat(['Noche']).map(function (s) { return celda(t, s); }), [SALAS.filter(function (s) { return m[t + '|' + s]; }).join(', ') || '—']);
-      })) +
+      }), totalServicios(d, m)) +
       (!liq && d.horarios ? '<div class="nd-nota">Horarios de la Casa: desayuno ' + esc(hCorta(d.horarios.desayuno)) + ' · comida ' + esc(hCorta(d.horarios.comida)) + ' · cena ' + esc(hCorta(d.horarios.cena)) + '. Si necesitáis otros, indicadlo en observaciones.</div>' : '') +
       h2(liq ? 'Importe' : 'Importe previsto') +
       tabla([['Concepto', 'l'], ['Unidades', 'r'], ['Precio', 'r'], ['Importe', 'r']], (d.lineas || []).length ? d.lineas.map(function (l) {
