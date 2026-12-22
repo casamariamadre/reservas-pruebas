@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.32.0'; // 2.32.0
+  var VERSION = '2.33.0'; // 2.33.0
   var VERSION_FECHA = '22/12/2026'; // 2.28.0
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -2697,7 +2697,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (cual === 'liquidacion') {  // 2.23.0: sin enlace (grupos de día) va el PDF adjunto; sin nada que pagar, no se pide justificante
       var emLiq = ultValidada(r, 'liquidacion'), reLiq = /Tocad la imagen(?: o el enlace)? para ver (?:la liquidación|el pago)[^\n]*/;  // 2.28.0: también el texto corto
       if (!enlace) t = t.replace(reLiq, 'Os adjuntamos la liquidación. Podéis pagarla en los {dias_pago} días siguientes en la cuenta {iban}. Cuando hagáis el pago, enviadnos el justificante respondiendo a este mensaje.');
-      else if (emLiq && String(emLiq.importe) !== '' && Number(emLiq.importe) <= 0) t = t.replace(reLiq, 'Tocad la imagen para ver la liquidación: no queda nada por pagar. 👇');
+      else if (emLiq && String(emLiq.importe) !== '' && Number(emLiq.importe) <= 0) t = t.replace(reLiq, 'Tocad la imagen para ver la liquidación: no queda nada por pagar.');
     }
     var tieneHuecoEnlace = /\{enlace\}/.test(t);
     var resp = String(r.responsable || '').trim();
