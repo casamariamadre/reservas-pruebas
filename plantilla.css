@@ -34,6 +34,7 @@
 .nd-nota { margin-top: 7px; font-size: 13px; color: #5F5550; }
 .nd-aviso { margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: #FFF4D6; }
 .nd-fin { display: flex; align-items: flex-start; gap: 18px; padding-top: 18px; }
+.nd-fin-solo { justify-content: flex-end; }  /* 2.37.0 */
 .nd-caja { flex: 1 1 0; min-width: 0; border: 1px solid #D9CFC6; border-radius: 8px; padding: 14px 16px; font-size: 13.4px; }
 .nd-caja > b:first-child { display: block; margin-bottom: 4px; }
 .nd-tot { flex: 0 0 290px; border: 2px solid #85200C; border-radius: 8px; padding: 14px 16px; }
