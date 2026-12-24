@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.37.0'; // 2.37.0
-  var VERSION_FECHA = '22/12/2026'; // 2.28.0
+  var VERSION = '2.38.0';
+  var VERSION_FECHA = '24/12/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -371,6 +371,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     $$('#app > .pie-form').forEach(function (x) { x.remove(); });
     var r = ruta();
     if (r.vista === 'calendario' || r.vista === 'reservas') S.origenFicha = r.vista;
+    if (S.reab && !(r.id === S.reab.id && (r.vista === 'editar' || r.vista === 'servicios'))) cerrarReapertura();  // 2.38.0
     $('#menu').hidden = false; $('#btnRecargar').hidden = false;
     var enBusq = r.vista === 'calendario' || r.vista === 'reservas'; // 2.7.1
     if ($('#btnBuscar')) { $('#btnBuscar').hidden = !enBusq; $('#btnBuscar').classList.toggle('activo', !!(enBusq && S.buscando)); } // 2.7.1
@@ -1147,9 +1148,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       pre.mas.push(bIr('Ver condiciones', 'contrato/' + idq + '?' + q('presupuesto')), hoja('Ver presupuesto aceptado', 'aceptado', 'presupuesto'));
       if (papel.enviado) pre.mas.push({ txt: 'Deshacer: papel', tipo: 'contrato_papel_no' });
     } else if (validado) { pre.mas.push(hoja('Ver presupuesto', 'presupuesto', 'presupuesto')); if (!falta && !cambios && !pasada) pre.mas.push(enviar('Reenviar')); }
-    if (r.bloqueada) {  // 2.26.0 (D85): validado, solo un administrador lo reabre
+    if (r.bloqueada) {  // 2.26.0 (D85): validado: se cambia desde «Editar», reabriendo la reserva
       pre.cq = (pre.cq ? pre.cq + ' · ' : '') + 'bloqueado';
-      if (S.datos.esAdmin) pre.mas.push({ txt: 'Reabrir el presupuesto', fn: function () { reabrirPresupuesto(r); } });
     } else if (!r.liquidada) pre.mas.push(bIr('Corregir servicios', 'servicios/' + idq + '?' + q('presupuesto')));
     P.push(pre);
     // Fianza (solo si el grupo la paga). Pagarla no confirma la reserva
@@ -1400,20 +1400,37 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }).catch(function (e) { cargando(false); vista.innerHTML = botonVolver() + '<div class="vacio">' + esc(e.message) + '</div>' + pieVolver; enlazarVolver(null, dest, true); });
   }
 
-  var MSG_BLOQUEO = 'El presupuesto está validado: no se pueden cambiar servicios, fechas, horas, personas, precio ni fianza. Si hace falta, pídeselo a un administrador.';
-  /** 2.26.0 (D85): un administrador reabre el presupuesto validado, con motivo. Firmado: vale hoy y no pide firma nueva. */
-  /** 2.31.0: «Editar» del paso 1. Con el presupuesto bloqueado, el administrador lo reabre (motivo) y edita; un gestor solo puede cambiar el contacto. */
-  function editarReserva(r) {
-    if (r.bloqueada && S.datos.esAdmin) return reabrirPresupuesto(r, function () { ir('editar/' + encodeURIComponent(r.id)); });
-    if (r.bloqueada) toast('Presupuesto validado: solo puedes cambiar el contacto. El resto, el administrador.');
-    ir('editar/' + encodeURIComponent(r.id));
+  // ---------- 2.38.0 · Reabrir una reserva ----------
+  // Bloqueada (r.candado): 'presupuesto' = validado, no se toca nada; 'confirmada' = fechas y horas. «Reabrir la reserva» (en «Editar») pide el motivo una vez
+  // y vale para todos los cambios hasta salir de «Editar» y «Cambiar un día concreto». No se guarda ningún estado «abierta»: el motivo viaja con cada cambio.
+  function puedeReabrir() { return !!S.datos.esAdmin || cfg('permiso.reabrir').split(',').some(function (n) { return n.trim() === S.gestor; }); }
+  function reabierta(r) { return !!(S.reab && r && S.reab.id === r.id); }
+  function motivoReab(r) { return reabierta(r) ? { motivo: S.reab.motivo } : null; }
+  /** Al salir de la edición: vuelve a quedar bloqueada y, si se ha cambiado algo, se valida una sola versión nueva del presupuesto. */
+  function cerrarReapertura() { var x = S.reab; S.reab = null; if (x && x.guardado) (S.cola || Promise.resolve()).then(function () { return autoValidar(x.id, true); }); }
+  function textoCandado(r) {
+    return r.candado === 'presupuesto' ? '<b>Presupuesto validado.</b> No se pueden cambiar las fechas, las horas, las personas, los servicios, el precio ni la fianza.' : '<b>Reserva confirmada.</b> No se pueden cambiar las fechas ni las horas.';
+  }
+  function editarReserva(r) { ir('editar/' + encodeURIComponent(r.id)); }
+  function reabrirReserva(r, despues) {
+    modal('<h2 style="margin:0 0 6px">Reabrir la reserva</h2><p class="sub" style="margin:0 0 10px">Podrás hacer todos los cambios que hagan falta. Al guardar y salir, se vuelve a bloquear.' +
+      (esAceptada(r) ? ' El grupo ya ha firmado: lo firmado no cambia y se crea un presupuesto actualizado, que rige sin firma nueva. Comunícaselo al grupo.' : r.candado === 'presupuesto' ? ' Se validará una versión nueva del presupuesto, que habrá que enviar al grupo.' : '') + '</p>' +
+      '<label class="campo"><span>Motivo (queda en la bitácora)</span><textarea class="entrada" id="raTxt" rows="3" maxlength="300"></textarea></label>' +
+      '<div class="fila-btns" style="margin-top:12px"><button type="button" class="btn borde" data-r="0">Volver</button><button type="button" class="btn" data-r="1">Reabrir</button></div>', function (e, cerrar) {
+      var b = e.target.closest('[data-r]'); if (!b) return;
+      if (b.dataset.r === '0') return cerrar();
+      var t = $('#raTxt').value.trim();
+      if (t.length < 3) { $('#raTxt').focus(); return toast('Escribe el motivo.', true); }
+      S.reab = { id: r.id, motivo: t }; cerrar(); despues();
+    });
+    setTimeout(function () { var t = $('#raTxt'); if (t) t.focus(); }, 50);
   }
   /**
    * 2.31.0: si ya había un presupuesto validado (o el firmado) y la reserva ha cambiado, se valida al momento la versión nueva:
    * sin firmar, la siguiente del presupuesto; firmado, el «presupuesto actualizado», que rige sin firma nueva. Después, «Enviar al grupo».
    */
-  function autoValidar(id) {
-    var r = reserva(id); if (!r || r.liquidada || tipo(r) === 'Bloqueo' || r.estado === 'Cancelada' || r.bloqueada) return Promise.resolve();
+  function autoValidar(id, reab) {  // reab (2.38.0): tras una reapertura, aunque ya esté otra vez bloqueada
+    var r = reserva(id); if (!r || r.liquidada || tipo(r) === 'Bloqueo' || r.estado === 'Cancelada' || (r.bloqueada && !reab)) return Promise.resolve();
     var acep = esAceptada(r), tipoDoc = acep ? 'actualizado' : 'presupuesto';
     if (acep && hoyTxt() >= r.entrada) return Promise.resolve();  // durante la estancia, lo que cambie va a la liquidación
     var base = acep ? (ultValidada(r, 'actualizado') || emisionesDe(r, 'aceptado').pop()) : ultValidada(r, 'presupuesto');
@@ -1428,26 +1445,6 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         repintarSiToca(id);
       });
     }).catch(function (e) { toast(e.message || 'No se pudo validar el presupuesto nuevo.', true); });
-  }
-  function reabrirPresupuesto(r, despues) {
-    var firmado = esAceptada(r);
-    modal('<h2 style="margin:0 0 6px">Reabrir el presupuesto</h2><p class="sub" style="margin:0 0 10px">' + (firmado
-      ? 'El grupo ya lo ha firmado. Se podrán hacer cambios hoy: lo firmado no cambia y, al guardar, se crea el presupuesto nuevo, que rige sin firma nueva. Comunícaselo al grupo personalmente.'
-      : 'Se podrán hacer cambios. Al guardarlos se valida una versión nueva y vuelve a quedar bloqueado.') + '</p>' +
-      '<label class="campo"><span>Motivo (queda en la bitácora)</span><textarea class="entrada" id="raTxt" rows="3" maxlength="300"></textarea></label>' +
-      '<div class="fila-btns" style="margin-top:12px"><button type="button" class="btn borde" data-r="0">Volver</button><button type="button" class="btn" data-r="1">Reabrir</button></div>', function (e, cerrar) {
-      var b = e.target.closest('[data-r]'); if (!b) return;
-      if (b.dataset.r === '0') return cerrar();
-      var t = $('#raTxt').value.trim();
-      if (t.length < 3) { $('#raTxt').focus(); return toast('Escribe el motivo.', true); }
-      cerrar();
-      if (!despues) return anotar(r, 'presupuesto_reabierto', t, 'Presupuesto reabierto');
-      cargando(true);  // 2.31.0: reabrir y seguir editando
-      usarDB(function () { return DB.anotar(r.id, 'presupuesto_reabierto', t); })
-        .then(function () { cargando(false); toast('Presupuesto reabierto'); despues(); })
-        .catch(function (e2) { cargando(false); toast(e2.message, true); });
-    });
-    setTimeout(function () { var t = $('#raTxt'); if (t) t.focus(); }, 50);
   }
   /** 2.10.1: las marcas y notas salen en pantalla al momento y se guardan por detrás (los textos son los del puente). */
   var MARCAS = { nota: 'Nota', reserva_confirmada: 'Reserva confirmada', fianza_pagada: 'Fianza pagada', fianza_pendiente: 'Fianza pendiente', cobrado: 'Cobrado', cobrado_no: 'Cobro: marcado sin cobrar',
@@ -1471,38 +1468,96 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       .catch(function (e) { toast(e.message, true); }).then(function () { cargando(false); });
   }
 
-  /** Bitácora: texto corto para cada anotación. */
+  // ---------- 2.38.0 · Bitácora en palabras claras ----------
+  // La hoja guarda siempre los mismos nombres de acción (la app los usa para saber en qué paso está cada reserva). Aquí solo se decide cómo se leen.
+  var BIT_CAMPO = /^(grupo|responsable|teléfono|correo|entrada|hora de entrada|salida|hora de salida|personas|Personas|estado|tipo|paga fianza|hora confirmada|comidas|observaciones|entidad|CIF|domicilio|representante|DNI|cargo|fianza pagada \(€\)|precio cerrado adulto \(€\)|precio cerrado niño \(€\)|hab\. \d+|(?:Desayuno|Comida|Cena|Noche|Salón|Salas|Capilla|Garaje) \([^)]*\)): ([\s\S]*)$/;
+  var BIT_GRUPO = { grupo: 'nombre', responsable: 'contacto', 'teléfono': 'contacto', correo: 'contacto', entrada: 'fechas', salida: 'fechas', 'hora de entrada': 'fechas', 'hora de salida': 'fechas', personas: 'personas', Personas: 'personas',
+    estado: 'estado', tipo: 'tipo', 'paga fianza': 'fianza', 'fianza pagada (€)': 'importe', 'precio cerrado adulto (€)': 'precio', 'precio cerrado niño (€)': 'precio', comidas: 'comidas', observaciones: 'obs',
+    entidad: 'doc', CIF: 'doc', domicilio: 'doc', representante: 'doc', DNI: 'doc', cargo: 'doc' };
+  var BIT_TITULO = { nombre: 'Nombre del grupo cambiado', contacto: 'Contacto cambiado', personas: 'Personas cambiadas', estado: 'Estado cambiado', tipo: 'Tipo de reserva cambiado', fianza: '¿Paga fianza?', importe: 'Importe de la fianza cambiado',
+    precio: 'Precio cerrado cambiado', comidas: '¿Necesitan comidas?', obs: 'Observaciones cambiadas', doc: 'Datos para los documentos cambiados', hab: 'Habitaciones cambiadas', serv: 'Comidas, noches y salas cambiadas' };
+  /** « · entrada: a → b · salida: c → d» → «Fechas cambiadas: entrada a → b, salida c → d». */
+  function textoCambios(t) {
+    var partes = [], orden = [], por = {};
+    String(t || '').split(' · ').forEach(function (p) { if (!p) return; if (BIT_CAMPO.test(p) || !partes.length) partes.push(p); else partes[partes.length - 1] += ' · ' + p; });
+    partes.forEach(function (p) {
+      var m = p.match(BIT_CAMPO), g, v;
+      if (!m) { g = 'otros'; v = p; }
+      else if (m[1] === 'hora confirmada') { g = 'hora'; v = /→ No$/.test(m[2]) ? 'Hora pendiente de que la confirme el grupo' : 'Hora ya confirmada'; }
+      else if (/^hab\./.test(m[1])) { g = 'hab'; v = m[1] + ' ' + m[2]; }
+      else if (/\)$/.test(m[1]) && !BIT_GRUPO[m[1]]) {
+        g = 'serv'; var x = m[2].split(' → ');
+        v = m[1] + (x[1] === 'no' ? ' se quita' : x[0] === 'no' ? ' se añade' + (x[1] === 'sí' ? '' : ' (' + x[1] + ')') : ' ' + m[2]);
+      } else { g = BIT_GRUPO[m[1]]; v = (g === 'fechas' || g === 'contacto' || g === 'doc' || g === 'precio' ? m[1].replace(/ \(€\)$/, '').replace('precio cerrado ', 'por ') + ' ' : '') + m[2]; }
+      if (!por[g]) { por[g] = []; orden.push(g); }
+      if (g === 'fechas') { por[g].f = por[g].f || !/^hora/.test(m[1]); por[g].h = por[g].h || /^hora/.test(m[1]); }
+      por[g].push(v);
+    });
+    return orden.map(function (g) {
+      var l = por[g];
+      if (g === 'otros' || g === 'hora') return l.join('; ');
+      return (g === 'fechas' ? (l.f && l.h ? 'Fechas y horas cambiadas' : l.f ? 'Fechas cambiadas' : 'Horas cambiadas') : BIT_TITULO[g]) + ': ' + l.join('; ');
+    }).join(' · ');
+  }
+  var BIT_TEXTO = {
+    'Reserva confirmada': 'Reserva confirmada', Cancelar: 'Reserva cancelada', Borrar: 'Reserva borrada',
+    'Contrato: enlace creado': 'Enlace para firmar creado (aún sin enviar)', 'Contrato: marcado sin enviar': 'Se anula el envío del presupuesto y las condiciones',
+    'Presupuesto: marcado sin enviar': 'Se anula el envío del presupuesto', 'Presupuesto actualizado: marcado sin enviar': 'Se anula el envío del presupuesto actualizado',
+    'Contrato firmado en papel': 'Condiciones firmadas en papel', 'Contrato: marcado sin firmar': 'Se anula la firma en papel',
+    'Presupuesto aceptado: copia completada': 'Copia del presupuesto aceptado completada con los importes firmados',
+    'Formulario: enlace creado': 'Enlace del formulario creado (aún sin enviar)', 'Formulario: enlace enviado por WhatsApp': 'Formulario enviado al grupo por WhatsApp', 'Formulario: enlace enviado por correo': 'Formulario enviado al grupo por correo',
+    'Formulario: enlace copiado': 'Enlace del formulario copiado para enviarlo', 'Formulario: enlace compartido': 'Enlace del formulario compartido', 'Formulario: reabierto': 'Formulario reabierto: el grupo puede corregirlo', 'Formulario: cerrado': 'Formulario cerrado: el grupo ya no puede cambiarlo',
+    'Fianza recordada': 'Recordatorio de la fianza enviado al grupo', 'Señal recordada': 'Recordatorio de la fianza enviado al grupo',
+    'Fianza: marca deshecha': 'Se anula lo anotado sobre la devolución de la fianza', 'Fianza: no llegó a pagarse': 'La fianza no llegó a pagarse', 'Cobro: marcado sin cobrar': 'Se anula el cobro anotado',
+    'Enlace de pago: pendiente': 'Liquidación pendiente de enviar al grupo', 'Opinión pedida': 'Cuestionario de opinión enviado al grupo',
+    'Aviso provisional': 'Correo a la Casa: sigue provisional a un mes de la entrada', 'Aviso señal': 'Correo a la Casa: fianza pendiente', 'Aviso habitaciones': 'Correo a la Casa: habitaciones sin repartir', 'Aviso formulario': 'Correo a la Casa: hay que enviar el formulario',
+    'Archivo no actualizado': 'Error: no se pudo mover el documento en Drive', 'Comprobante no archivado': 'Error: no se pudo guardar el comprobante en Drive', 'Copia del documento aceptado no guardada': 'Error: no se pudo guardar la copia del presupuesto aceptado',
+    'Aviso de formulario no enviado': 'Error: no salió el correo de «formulario recibido»', 'Aviso de firma no enviado': 'Error: no salió el correo de «condiciones aceptadas»', 'Aviso de comprobante no enviado': 'Error: no salió el correo de «comprobante recibido»', 'Aviso de opinión no enviado': 'Error: no salió el correo con la opinión del grupo',
+    'Horas 2.7.0': 'Horas puestas por defecto (18:00 a 16:00), por confirmar'
+  };
+  // Marcas de dinero: se añade el importe si la anotación lo guardó (las antiguas no lo tienen)
+  var BIT_DINERO = { 'Fianza pagada': 'Fianza pagada', 'Señal pagada': 'Fianza pagada', 'Fianza pendiente': 'Fianza marcada como no pagada', 'Señal pendiente': 'Fianza marcada como no pagada', 'Devolver fianza': 'Fianza pendiente de devolver al grupo',
+    'Fianza devuelta': 'Fianza devuelta al grupo', 'Fianza descontada en la liquidación': 'Fianza descontada en la liquidación', Cobrado: 'Liquidación cobrada' };
+  /** Bitácora: texto para cada anotación. */
   function textoBitacora(b) {
-    var a = b.accion;
-    if (a === 'Crear') return 'Reserva creada (' + ((b.detalle.split(' · ').pop()) || '').toLowerCase() + ')';
-    var cam = /^Cambios · /.test(b.detalle || '') ? ' · ' + b.detalle.slice(10) : '';  // 2.10.0: antes → después
-    if (a === 'Modificar') return 'Datos de la reserva cambiados' + cam;
-    if (a === 'Servicios') return 'Servicios y datos guardados' + cam;
-    if (cam) return a + cam;
-    if (a === 'Liquidación: marcada sin enviar') return 'Liquidación abierta para corregir' + (b.detalle && b.detalle.indexOf('→') < 0 ? ' · ' + b.detalle : '');
-    if (b.fecha >= DESDE_ENVIO && /^v\d/.test(b.detalle || '')) {  // 2.19.0: validar y enviar son dos anotaciones
-      if (a === 'Contrato enviado' || a === 'Presupuesto enviado') return 'Presupuesto validado · ' + b.detalle;
-      if (a === 'Presupuesto actualizado enviado') return 'Presupuesto actualizado validado · ' + b.detalle;
-      if (a === 'Liquidación enviada') return 'Liquidación validada · ' + b.detalle;
-      if (a === 'Enlace de pago: pendiente') return 'Liquidación pendiente de enviar al grupo';
+    var a = b.accion, d = String(b.detalle || ''), ver = /^v\d/.test(d) ? ' · ' + d : '', m;
+    var cam = /^Cambios · /.test(d) ? textoCambios(d.slice(10)) : '';  // 2.10.0: antes → después
+    if (a === 'Nota') return '📝 ' + d;
+    if (a === 'Crear') {
+      m = d.match(/(\d{4}-\d{2}-\d{2})→(\d{4}-\d{2}-\d{2}) · (\d+) pers\./);
+      return 'Reserva creada' + (m ? ': ' + legible(m[1]) + ' → ' + legible(m[2]) + (+m[3] ? ', ' + m[3] + (m[3] === '1' ? ' persona' : ' personas') : '') : '') + ' (' + (d.split(' · ').pop() || '').toLowerCase() + ')';
     }
-    if (a === 'Enlace de pago enviado' && b.fecha >= DESDE_ENVIO) return 'Liquidación enviada al grupo' + (/^(WhatsApp|Correo|Copiado)$/.test(b.detalle) ? ' · ' + b.detalle : '');
-    if (a === 'Contrato enviado') return 'Presupuesto y condiciones enviados' + (/^v\d/.test(b.detalle) ? ' · ' + b.detalle : '');
-    if (a === 'Liquidación enviada' || a === 'Presupuesto actualizado enviado') return a + (/^v\d/.test(b.detalle) ? ' · ' + b.detalle : '');
-    if (a === 'Enlace de pago enviado') return a + (/^(WhatsApp|Correo|Copiado)$/.test(b.detalle) ? ' · ' + b.detalle : '');
-    if (a === 'Cancelar') return 'Reserva cancelada';
-    if (a === 'Nota') return '📝 ' + b.detalle;
-    if (a === 'Reparto de habitaciones') return 'Reparto de habitaciones guardado (' + b.detalle + ')';
-    if (a === 'Reparto: habitaciones no libres') return 'Reparto: habitaciones no libres (' + b.detalle + ')';
-    if (a === 'Formulario aplicado') { var mf = (b.detalle || '').match(/ · \d+ hab\. propuestas/); return 'Formulario aplicado a la reserva' + (mf ? mf[0] : ''); }
-    if (a === 'Aviso provisional') return 'Aviso de provisional enviado a la casa';
-    if (a === 'Aviso señal') return 'Aviso de fianza pendiente enviado a la casa';
-    if (a === 'Aviso habitaciones') return 'Aviso de habitaciones sin repartir enviado a la casa';
-    if (a === 'Aviso formulario') return 'Aviso para enviar el formulario enviado a la casa';
-    if (a === 'Comprobante de señal') return 'Comprobante de la fianza recibido (' + b.detalle + ')';
-    if (a === 'Comprobante de pago recibido') return 'Comprobante de pago recibido' + (b.detalle ? ' (' + b.detalle + ')' : '');
-    if (/^Firma: /.test(a)) return a + (b.detalle ? ' · ' + b.detalle : '');
-    return a.replace(/^Formulario: /, 'Formulario: ');
+    if (a === 'Reserva reabierta') { var k = d.indexOf(' · Cambios · '); return 'Reserva reabierta · ' + (k < 0 ? d : d.slice(0, k) + ' · ' + textoCambios(d.slice(k + 13))); }
+    if (a === 'Presupuesto reabierto') { m = d.match(/^(v\d+) · ([\s\S]*)$/); return m ? 'Presupuesto ' + m[1] + ' reabierto · Motivo: ' + m[2] : a; }
+    if (a === 'Modificar') return cam || 'Datos de la reserva guardados';
+    if (a === 'Servicios') return cam || 'Servicios guardados';
+    if (a === 'Formulario: cambios al aplicar') return 'Al aplicar el formulario del grupo · ' + cam;
+    if (a === 'Formulario: cambios de habitaciones') return 'Según el formulario del grupo · ' + cam;
+    if (cam) return a + ' · ' + cam;
+    if (a === 'Liquidación: marcada sin enviar') return 'Liquidación abierta para corregirla' + (d && d.indexOf('→') < 0 ? ' · Motivo: ' + d : '');
+    if (b.fecha >= DESDE_ENVIO && ver) {  // 2.19.0: validar y enviar son dos anotaciones
+      if (a === 'Contrato enviado' || a === 'Presupuesto enviado') return 'Presupuesto validado' + ver;
+      if (a === 'Presupuesto actualizado enviado') return 'Presupuesto actualizado validado' + ver;
+      if (a === 'Liquidación enviada') return 'Liquidación validada' + ver;
+    }
+    var medio = /^(WhatsApp|Correo|Copiado)$/.test(d) ? ' · ' + d : '';
+    if (a === 'Enlace de pago enviado') return (b.fecha >= DESDE_ENVIO ? 'Liquidación enviada al grupo' : 'Enlace de pago enviado al grupo') + medio;
+    if (a === 'Contrato enviado') return 'Presupuesto y condiciones enviados al grupo' + ver;
+    if (a === 'Presupuesto enviado' || a === 'Presupuesto actualizado enviado') return a + ' al grupo' + ver;
+    if (a === 'Liquidación enviada') return a + ver;
+    if (a === 'Contrato firmado') { m = d.split(' · '); return 'Condiciones firmadas por ' + m[0] + m.slice(1).filter(function (x) { return /€$/.test(x); }).map(function (x) { return ' · ' + x; }).join(''); }
+    if (BIT_DINERO[a]) return BIT_DINERO[a] + (/€/.test(d) ? ' · ' + d : '');
+    if (a === 'Reparto de habitaciones') { m = d.split(/ · (?=hab\. )/); return 'Reparto de habitaciones guardado: ' + m[0] + (m.length > 1 ? ' · ' + textoCambios(m.slice(1).join(' · ')) : ''); }
+    if (a === 'Reparto: habitaciones no libres') return 'Habitaciones elegidas por el grupo que ya no estaban libres: ' + d;
+    if (a === 'Formulario recibido') { m = d.match(/v\d+$/); return 'Formulario recibido del grupo' + (m ? ' · ' + m[0] : ''); }
+    if (a === 'Formulario aplicado') { m = d.match(/ · \d+ hab\. propuestas/); return 'Formulario del grupo aplicado a la reserva' + (m ? m[0] : ''); }
+    if (a === 'Comprobante de señal') return 'Comprobante de la fianza recibido (' + d + ')';
+    if (a === 'Comprobante de pago recibido') return a + (d ? ' (' + d + ')' : '');
+    if (a === 'Opinión recibida') return 'Opinión del grupo recibida' + (d ? ' · ' + d : '');
+    if (a === 'Firma: observaciones') return 'Observaciones del grupo al firmar: ' + d;
+    if ((m = a.match(/^Firma: personas (.*)$/))) return 'Personas cambiadas por el grupo al firmar: ' + m[1];
+    if ((m = a.match(/^Firma: datos de contacto cambiados: ([\s\S]*)$/))) return 'Contacto cambiado por el grupo al firmar: ' + m[1];
+    return BIT_TEXTO[a] || a;
   }
 
   /** 2.3.0: Día de la semana, fecha y hora (p. ej. «viernes 27/11/2026, 18:00»). */
@@ -1826,6 +1881,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var f = JSON.parse(JSON.stringify(fBase));
     var recuperado = false;
     if (borrador && borrador.f && (!q.fecha || borrador.f.entrada === q.fecha)) { f = borrador.f; recuperado = true; }
+    if (r && r.candado && !reabierta(r)) ['entrada', 'salida', 'horaEntrada', 'horaSalida', 'tipo', 'estado'].concat(r.candado === 'presupuesto' ? ['personas', 'pagaFianza', 'comidas'] : []).forEach(function (k) { f[k] = fBase[k]; });  // 2.38.0: un borrador antiguo no cambia lo bloqueado
     f.tipo = f.tipo || 'Alojamiento';
     var asig = {}; (f.asignaciones || []).forEach(function (a) { asig[a.habitacion] = a.personas; });
     var habs = habitaciones().slice().sort(function (a, b) { return a.numero - b.numero; });
@@ -1865,7 +1921,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<label class="campo"><span>' + (r ? 'Teléfono del responsable' : 'Móvil del responsable *') + '</span><input class="entrada" id="fTel" type="tel" inputmode="tel" value="' + esc(f.telefono) + '" maxlength="30" autocomplete="off"><small class="ayuda" id="aTel"></small></label>' +
       '<label class="campo sug"><span>Email</span><input class="entrada" id="fEmail" type="email" inputmode="email" value="' + esc(f.email) + '" maxlength="80" autocomplete="off"><div class="sugerencias" id="sEmail" hidden></div><small class="ayuda" id="aEmail"></small></label>' +
       '</div></div>' +
-      '<div class="tarjeta"><h2>Fechas</h2>' +
+      '<div class="tarjeta"><h2>Fechas</h2>' + (r && r.candado ? '<div class="aviso-ocre" id="fCandado" style="margin-bottom:12px"></div>' : '') +
       '<div class="dos"><label class="campo"><span id="fLblEnt">Entrada *</span><input class="entrada" id="fEnt" type="date" value="' + esc(f.entrada) + '"></label>' +
       '<label class="campo" id="fHEntL"><span>Hora</span><input class="entrada" id="fHEnt" type="time" value="' + esc(f.horaEntrada) + '"></label></div>' +
       '<div class="dos"><label class="campo"><span id="fLblSal">Salida *</span><input class="entrada" id="fSal" type="date" value="' + esc(f.salida) + '"></label>' +
@@ -2034,7 +2090,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
     $('#fComidas').onclick = function (e) { var b = e.target.closest('button'); if (b) { comidas = b.dataset.c; pintaComidas(); revisarFechas(); guardarBorrador(); } };
     $('#fPers').oninput = pintaTotal;
-    if ($('#fServDia')) $('#fServDia').onclick = function () { if (S.hayCambios && S.hayCambios()) return toast('Guarda primero los cambios de esta pantalla.', true); ir('servicios/' + encodeURIComponent(r.id)); };  // 2.31.0
+    if ($('#fServDia')) $('#fServDia').onclick = function () { if (S.hayCambios && S.hayCambios()) { if (reabierta(r)) return guardarF('servicios/' + encodeURIComponent(r.id)); return toast('Guarda primero los cambios de esta pantalla.', true); } ir('servicios/' + encodeURIComponent(r.id)); };  // 2.31.0
 
     // Contacto: formato y avisos (sin bloquear)
     function revisarContacto() {
@@ -2113,12 +2169,19 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       function () { tipoSel = 'Bloqueo'; pintaTipo(); guardarBorrador(); },
       function () { lsDel(claveBorrador); S.hayCambios = null; reemplazar(destVolver); });
 
-    if (r && r.bloqueada) {  // 2.26.0 (D85): con el presupuesto validado solo se corrigen el contacto, las observaciones y las habitaciones
-      ['#fEnt', '#fSal', '#fHEnt', '#fHSal', '#fPers', '#fPcA', '#fPcN'].forEach(function (k) { if ($(k)) $(k).disabled = true; });
-      $$('#fTipo button, #fFianza button, #fPrecio button, #fComidas button').forEach(function (b) { b.disabled = true; });
-      vista.insertAdjacentHTML('afterbegin', '<div class="aviso-ocre" style="margin-bottom:12px"><b>Presupuesto validado.</b> ' + MSG_BLOQUEO.replace(/^El presupuesto está validado: /, '').replace(/^n/, 'N') + '</div>');
+    /** 2.38.0: lo bloqueado se ve pero no se cambia; «Reabrir la reserva» lo desbloquea aquí mismo, sin perder lo escrito. */
+    function pintaCandado() {
+      if (!r || !r.candado) return;
+      var ab = reabierta(r), todo = r.candado === 'presupuesto';
+      ['#fEnt', '#fSal', '#fHEnt', '#fHSal'].concat(todo ? ['#fPers'] : []).forEach(function (k) { $(k).disabled = !ab; });
+      $$('#fTipo button, #fEstado button' + (todo ? ', #fFianza button, #fComidas button' : '')).forEach(function (b) { b.disabled = !ab; });
+      $('#fCandado').innerHTML = ab ? '<b>Reserva reabierta.</b> Motivo: ' + esc(S.reab.motivo) + '.<br>Haz todos los cambios y pulsa «Guardar». Al salir se vuelve a bloquear.'
+        : textoCandado(r) + (puedeReabrir() ? '<br><button type="button" class="btn sec" id="fReabrir" style="margin-top:10px">Reabrir la reserva</button>' : '<br>Para cambiarlo, habla con un administrador.');
+      if ($('#fReabrir')) $('#fReabrir').onclick = function () { reabrirReserva(r, pintaCandado); };
     }
-    $('#fGuardar').onclick = function () {
+    pintaCandado();
+    $('#fGuardar').onclick = function () { guardarF(); };
+    function guardarF(luego) {
       if (S.sinConexion) return toast('Sin conexión: no se puede guardar ahora.', true);
       var d = leer();
       if (!d.grupo && tipoSel !== 'Bloqueo') { $('#fGrupo').focus(); return toast('Indica el nombre del grupo.', true); }
@@ -2149,19 +2212,23 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       seguir.then(function (ok) {
         if (!ok) return;
         cargando(true);
-        usarDB(function () { return DB.guardarReserva(d, asignaciones); })
+        // 2.38.0: reabierta, las comidas se ajustan en el mismo guardado (una sola anotación)
+        var re = motivoReab(r), ajuste = re ? ajusteServicios(r, Object.assign({}, r, { entrada: d.entrada, salida: d.salida, horaEntrada: d.horaEntrada, horaSalida: d.horaSalida, tipo: d.tipo, comidas: d.comidas || r.comidas,
+          personas: Math.max(Number(d.personas) || 0, asignaciones.reduce(function (s, a) { return s + a.personas; }, 0)) })) : null;
+        usarDB(function () { return DB.guardarReserva(d, asignaciones, '', re, ajuste); })
           .then(function (res) {
             lsDel(claveBorrador);
             S.hayCambios = null;
             toast((r ? 'Cambios guardados' : 'Reserva creada') + (res.solapes && res.solapes.length ? ' · coincide con: ' + res.solapes.join(', ') : ''));
-            var seguirA = function () { reemplazar(r ? destVolver : ('reserva/' + encodeURIComponent(res.id))); };
+            var seguirA = function () { reemplazar(luego || (r ? destVolver : ('reserva/' + encodeURIComponent(res.id)))); };
+            if (re) { if (reabierta(r)) S.reab.guardado = true; return seguirA(); }  // 2.38.0: el presupuesto nuevo se valida al salir
             var nr = reserva(res.id);  // 2.5.2: primer presupuesto con las comidas calculadas; 2.5.4: al editar, se reajustan
             return nr ? (r ? reajustarServicios(r, nr) : asegurarServicios(nr)).catch(function () {}).then(function () { return r ? autoValidar(res.id) : null; }).then(seguirA) : seguirA();  // 2.31.0
           })
           .catch(function (e) { toast(e.message, true); })
           .then(function () { cargando(false); });
       });
-    };
+    }
   }
 
   // ---------------- Ajustes ----------------
@@ -2190,13 +2257,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var r = reserva(id);
     var dest = destinoTrabajo(id, ruta().q && ruta().q.modo === 'liquidacion' ? 'liquidacion' : 'presupuesto');
     if (!r) { vista.innerHTML = botonVolver() + '<div class="vacio">La reserva no existe.</div>'; enlazarVolver(null, dest, true); return; }
-    if (r.bloqueada) {  // 2.26.0
-      vista.innerHTML = '<div class="tarjeta"><h2>Presupuesto bloqueado</h2><p>' + MSG_BLOQUEO + '</p>' + (S.datos.esAdmin ? '<button class="btn ancho" id="svReabrir">Reabrir el presupuesto</button>' : '') + '</div>' +
+    if (r.bloqueada && !reabierta(r)) {  // 2.38.0
+      vista.innerHTML = '<div class="tarjeta"><h2>Presupuesto validado</h2><p>No se pueden cambiar los servicios. Para cambiarlos, abre «Editar» y pulsa «Reabrir la reserva».</p><button class="btn ancho" id="svEditar">Ir a «Editar»</button></div>' +
         '<div class="form-espacio"></div><div class="pie-form"><button type="button" class="btn borde js-volver">‹ Volver</button></div>';
       enlazarVolver(null, 'gestionar/' + encodeURIComponent(r.id) + '?abrir=presupuesto', true);
-      if ($('#svReabrir')) $('#svReabrir').onclick = function () { reabrirPresupuesto(r); };
+      $('#svEditar').onclick = function () { editarReserva(r); };
       return;
     }
+    var enReab = reabierta(r); if (enReab) dest = 'editar/' + encodeURIComponent(r.id);  // 2.38.0: vuelve a «Editar» para seguir o terminar
     if (r.liquidada) {  // 2.10.0
       vista.innerHTML = '<div class="tarjeta"><h2>Servicios bloqueados</h2><p>La liquidación ya está validada. Para cambiar los servicios, abre el paso <b>Salida y pago</b> y, en «Más opciones», pulsa «Corregir la liquidación».</p></div>';
       enlazarVolver(null, 'gestionar/' + encodeURIComponent(r.id) + '?abrir=liquidacion', true);
@@ -2336,14 +2404,15 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       }
       var sen = String(g2.senal || '').replace('€', '').replace(',', '.').trim();
       if (sen !== '' && !/^\d+(\.\d{1,2})?$/.test(sen)) return toast('La fianza pagada debe ser un número.', true);
-      var lista = leer();  // 2.10.1: se vuelve al momento y se guarda por detrás
+      var lista = leer(), re = motivoReab(r);  // 2.10.1: se vuelve al momento y se guarda por detrás
+      if (re) S.reab.guardado = true;
       guardarEnSegundoPlano(r.id, function (x) {
         x.servicios = JSON.parse(JSON.stringify(lista));
         var paxS = 0; lista.forEach(function (y) { if (['Desayuno', 'Comida', 'Cena', 'Noche'].indexOf(y.servicio) >= 0) paxS = Math.max(paxS, y.adultos + y.ninos + y.bebes); });
         if (paxS) x.personas = paxS;  // 2.30.0: igual que el puente
         x.grupoDatos = Object.assign({}, x.grupoDatos);
         Object.keys(g2).forEach(function (k) { x.grupoDatos[k] = ['senal', 'precioAdulto', 'precioNino'].indexOf(k) >= 0 ? String(g2[k] || '').replace('€', '').replace(',', '.').trim() : String(g2[k] || '').trim(); });
-      }, function () { return DB.guardarServicios(r.id, lista, g2); }, 'Servicios de «' + r.grupo + '»').then(function () { return autoValidar(r.id); });  // 2.31.0
+      }, function () { return DB.guardarServicios(r.id, lista, g2, re); }, 'Servicios de «' + r.grupo + '»').then(function () { return re ? null : autoValidar(r.id); });  // 2.31.0
       S.hayCambios = null; reemplazar(dest);
     };
   }
@@ -2373,15 +2442,22 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       en las comidas que tenían a todo el grupo. */
   function reajustarServicios(antes, r) {
     if (!antes || !r || tipo(r) === 'Bloqueo' || sinFormulario(r)) return Promise.resolve(r);
+    if (!(r.servicios || []).length) return asegurarServicios(r);
+    var lista = ajusteServicios(antes, r);
+    return lista ? usarDB(function () { return DB.guardarServicios(r.id, lista, {}); }).then(function () { return reserva(r.id) || r; }) : Promise.resolve(r);
+  }
+  /** 2.38.0: las comidas y noches que quedan con los datos nuevos, o null si no cambian. */
+  function ajusteServicios(antes, r) {
+    if (!antes || !r || tipo(r) === 'Bloqueo' || sinFormulario(r)) return null;
     var sv = r.servicios || [];
-    if (!sv.length) return asegurarServicios(r);
+    if (!sv.length) return null;
     var COM = ['Desayuno', 'Comida', 'Cena', 'Noche'];
     function esComida(x) { return COM.indexOf(x.servicio) >= 0; }
     function tot(x) { return (x.adultos || 0) + (x.ninos || 0) + (x.bebes || 0); }
     var cambiaFechas = antes.entrada !== r.entrada || antes.salida !== r.salida || (antes.horaEntrada || '12:00') !== (r.horaEntrada || '12:00') ||
       (antes.horaSalida || '16:00') !== (r.horaSalida || '16:00') || tipo(antes) !== tipo(r);
     var cambiaPers = (Number(r.personas) || 0) !== (Number(antes.personas) || 0);
-    if (!cambiaFechas && !cambiaPers) return Promise.resolve(r);
+    if (!cambiaFechas && !cambiaPers) return null;
     var viejos = {}, nuevos = {};
     serviciosCalculados(antes, 1, 0, 0).forEach(function (h) { viejos[h.fecha + '|' + h.servicio] = true; });
     serviciosCalculados(r, 1, 0, 0).forEach(function (h) { nuevos[h.fecha + '|' + h.servicio] = true; });
@@ -2405,7 +2481,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       if (viejos[k] || hay[k]) return;  // las que ya existían (o estaban quitadas) no se tocan
       var p = k.split('|'); lista.push({ fecha: p[0], servicio: p[1], adultos: pax.a, ninos: pax.n, bebes: pax.b });
     });
-    return usarDB(function () { return DB.guardarServicios(r.id, lista, {}); }).then(function () { return reserva(r.id) || r; });
+    return lista;
   }
   function calcularHoja(r) {
     var sv = r.servicios || [], suma = {};
@@ -2499,8 +2575,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     function situacion() {
       if (modo === 'aceptado') {
         // 2.30.0: firmado el presupuesto, un cambio pedido (reabierto por un administrador) se valida como versión nueva que rige, sin firma nueva
-        var emA = ultValidada(r, 'actualizado'), aceA = emisionesDe(r, 'aceptado').pop(), reab = ultimaNota(r, ['Presupuesto reabierto']);
-        var abierto = !r.liquidada && !r.bloqueada && reab && (!aceA || reab.fecha >= String(aceA.el).slice(0, 16)) && hoyTxt() < r.entrada;
+        var emA = ultValidada(r, 'actualizado'), aceA = emisionesDe(r, 'aceptado').pop(), reab = ultimaNota(r, ['Reserva reabierta', 'Presupuesto reabierto']), ultA = emA || aceA;
+        var abierto = !r.liquidada && reab && (!ultA || reab.fecha.slice(0, 16) > String(ultA.enviadoEl || ultA.el).slice(0, 16)) && hoyTxt() < r.entrada;  // 2.38.0: cambios de una reapertura que no llegaron a validarse
         if (q.firmado) return usarDB(function () { return DB.verContrato(r.id); }).then(function (d) { return { tipo: 'aceptado', datos: d.aceptado }; });
         return Promise.all([usarDB(function () { return DB.verContrato(r.id); }), emA ? leerEmision(emA.eid) : null]).then(function (x) {
           var cA = x[1], base = cA ? cA.datos : x[0].aceptado;
@@ -2533,7 +2609,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         : t === 'fijo' || t === 'cambios' || t === 'antes' ? '<button class="btn' + (falta ? '' : ' sec') + '" id="hEnviar">' + (falta ? 'Enviar al grupo' : 'Reenviar') + '</button>' : '';
       var nota = s.nueva && borr ? '<b>Borrador de la versión nueva.</b> El presupuesto aceptado no cambia. Al validarla, esta versión será la que rige, sin firma nueva' + (em ? ' (sustituye a la v' + em.version + ')' : '') + '. Hasta que pulses «Validar» no se puede imprimir ni enviar.'
         : s.nueva ? '<b>' + (falta ? 'Validado' : 'Enviado') + ' · v' + em.version + '</b> (' + esc(cuando) + '). Es el presupuesto que rige; el aceptado no cambia.' + (falta ? ' Falta enviarlo al grupo.' : '')
-        : t === 'aceptado' ? 'Copia fija de lo que aceptó el grupo. Si el grupo pide un cambio, un administrador reabre el presupuesto y se valida una versión nueva, sin firma nueva.'
+        : t === 'aceptado' ? 'Copia fija de lo que aceptó el grupo. Si el grupo pide un cambio, se reabre la reserva («Editar») y se valida una versión nueva, sin firma nueva.'
         : borr ? '<b>Borrador.</b> Solo para revisarlo aquí: hasta que pulses «Validar» no se puede imprimir ni enviar.' + (em && !liqu ? ' El grupo sigue viendo la ' + v + ', del ' + esc(cuando) + '.' : '') + (s.antes === 'otro' ? ' Lo que se envió antes no cambia: su PDF está en Drive.' : '')
         : t === 'nada' ? 'Se envió el ' + esc(cuando) + ', antes de que la app guardara copias. Lo que recibió el grupo es el PDF archivado en Drive.'
         : t === 'noenviado' ? 'No se envió ningún presupuesto desde la app. La reserva ya está liquidada: lo que cuenta es la liquidación.'
@@ -3490,6 +3566,15 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     function campo(a) {
       var id = 'ad_' + a.clave.replace(/\W/g, '_');
       var etiqueta = esc(String(a.descripcion || '').replace(/Señal de reserva/g, 'Fianza').replace(/Señal/g, 'Fianza').replace(/señal/g, 'fianza')) + (a.tipo === 'euros' ? ' (€)' : '');
+      if (a.clave === 'permiso.reabrir') {  // 2.38.0
+        var si = String(a.valor || '').split(',').map(function (n) { return n.trim(); });
+        return '<p class="sub" style="margin:0 0 8px">Quién puede <b>reabrir reservas</b> confirmadas o con el presupuesto validado para cambiarlas. Siempre se pide el motivo y queda en la bitácora. No da acceso a Administración.</p>' +
+          '<input type="hidden" id="' + id + '" data-k="' + esc(a.clave) + '" value="' + esc(a.valor) + '">' +
+          (C.GESTORES || []).map(function (n) {
+            var yo = n === S.gestor;
+            return '<label class="arch-fila"><input type="checkbox" class="ad-reab" value="' + esc(n) + '"' + (yo || si.indexOf(n) >= 0 ? ' checked' : '') + (yo ? ' disabled' : '') + '><span><b>' + esc(n) + '</b>' + (yo ? '<small>Administrador: siempre puede</small>' : '') + '</span></label>';
+          }).join('');
+      }
       if (a.tipo === 'largo') return '<label class="campo"><span>' + etiqueta + '</span><textarea class="entrada" id="' + id + '" data-k="' + esc(a.clave) + '" maxlength="' + (a.clave === 'texto.contrato' ? 30000 : 4000) + '"' + (String(a.valor || '').length > 400 ? ' rows="' + (a.clave === 'texto.contrato' ? 20 : 10) + '"' : '') + '>' + esc(a.valor) + '</textarea></label>';
       var extra = a.tipo === 'euros' ? ' inputmode="decimal" placeholder="a consultar"' : a.tipo === 'num' ? ' inputmode="numeric"' : ' maxlength="120"';
       return '<label class="campo"><span>' + etiqueta + '</span><input class="entrada" id="' + id + '" data-k="' + esc(a.clave) + '" value="' + esc(a.valor) + '"' + extra + ' autocomplete="off"></label>';
@@ -3506,6 +3591,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       $$('[data-k]').forEach(function (el) { var k = el.dataset.k; if (String(el.value).trim() !== String(orig[k] == null ? '' : orig[k]).trim()) v[k] = el.value; });
       return v;
     }
+    $$('.ad-reab').forEach(function (c) { c.oninput = function () { $('#ad_permiso_reabrir').value = $$('.ad-reab').filter(function (x) { return x.checked && !x.disabled; }).map(function (x) { return x.value; }).join(', '); }; });  // 2.38.0
     S.hayCambios = function () { return Object.keys(cambios()).length > 0; };
     vista.oninput = function () {
       var est = $('#adEstado'); if (!est) return;

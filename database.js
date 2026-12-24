@@ -13,6 +13,7 @@
  *   DB.cargarTodo(marca, fresco)          → { reservas, habitaciones, config, ajustes, esAdmin, marca } o { igual: true } si la marca es la última
  *   2.10.1: las funciones que cambian una reserva devuelven { cambio: { id, reserva }, marca, marcaAntes } en vez de «estado»
  *   DB.guardarReserva(reserva, asignaciones) → { id, solapes, estado }
+ *     2.38.0: guardarReserva(…, origen, { motivo }, servicios) y guardarServicios(…, { motivo }): cambio con la reserva reabierta
  *   DB.cancelarReserva(id)                → { id, estado }
  *   DB.borrarReserva(id)                  → { id, estado }
  *   DB.guardarServicios(id, servicios, datosGrupo) → { id, lineas, estado }
@@ -77,10 +78,10 @@
   window.DB = {
     conectar: function (s) { sesion.gestor = String((s && s.gestor) || ''); sesion.clave = String((s && s.clave) || ''); },
     cargarTodo: async function (marca, fresco) { return llamar('inicial', { marca: marca || '', fresco: !!fresco }); },
-    guardarReserva: async function (reserva, asignaciones, origen) { return llamar('guardarReserva', { reserva: reserva, asignaciones: asignaciones || [], origen: origen || '' }); },
+    guardarReserva: async function (reserva, asignaciones, origen, reapertura, servicios) { return llamar('guardarReserva', { reserva: reserva, asignaciones: asignaciones || [], origen: origen || '', reapertura: reapertura || undefined, servicios: servicios || undefined }); },
     cancelarReserva: async function (id) { return llamar('cancelarReserva', { id: id }); },
     borrarReserva: async function (id) { return llamar('borrarReserva', { id: id }); },
-    guardarServicios: async function (id, servicios, datosGrupo) { return llamar('guardarServicios', { id: id, servicios: servicios || [], grupoDatos: datosGrupo || {} }); },
+    guardarServicios: async function (id, servicios, datosGrupo, reapertura) { return llamar('guardarServicios', { id: id, servicios: servicios || [], grupoDatos: datosGrupo || {}, reapertura: reapertura || undefined }); },
     guardarAjustes: async function (valores) { return llamar('guardarAjustes', { valores: valores || {} }); },
     probarAviso: async function () { return llamar('probarAviso'); },
     regenerarCalendario: async function () { return llamar('regenerarCalendario'); },
