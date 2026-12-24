@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.38.0';
+  var VERSION = '2.38.1';
   var VERSION_FECHA = '24/12/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -1414,7 +1414,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   function editarReserva(r) { ir('editar/' + encodeURIComponent(r.id)); }
   function reabrirReserva(r, despues) {
     modal('<h2 style="margin:0 0 6px">Reabrir la reserva</h2><p class="sub" style="margin:0 0 10px">Podrás hacer todos los cambios que hagan falta. Al guardar y salir, se vuelve a bloquear.' +
-      (esAceptada(r) ? ' El grupo ya ha firmado: lo firmado no cambia y se crea un presupuesto actualizado, que rige sin firma nueva. Comunícaselo al grupo.' : r.candado === 'presupuesto' ? ' Se validará una versión nueva del presupuesto, que habrá que enviar al grupo.' : '') + '</p>' +
+      (hoyTxt() >= r.entrada ? ' La estancia ya ha empezado o ha terminado: el cambio se tendrá en cuenta en la liquidación.' : esAceptada(r) ? ' El grupo ya ha firmado: lo firmado no cambia y se crea un presupuesto actualizado, que rige sin firma nueva. Comunícaselo al grupo.' : r.candado === 'presupuesto' ? ' Se validará una versión nueva del presupuesto, que habrá que enviar al grupo.' : '') + '</p>' +
       '<label class="campo"><span>Motivo (queda en la bitácora)</span><textarea class="entrada" id="raTxt" rows="3" maxlength="300"></textarea></label>' +
       '<div class="fila-btns" style="margin-top:12px"><button type="button" class="btn borde" data-r="0">Volver</button><button type="button" class="btn" data-r="1">Reabrir</button></div>', function (e, cerrar) {
       var b = e.target.closest('[data-r]'); if (!b) return;
@@ -2005,7 +2005,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var t = total(), manual = +$('#fPers').value || 0;
       if (tipoSel === 'Bloqueo') { $('#fTotal').innerHTML = '<b>Bloqueo</b> de la casa'; return; }
       if (tipoSel === 'Día / sala') { $('#fTotal').innerHTML = '<b>' + (manual || '—') + '</b> pers. · sin aloj.'; return; }
-      var p = Math.max(t, manual);
+      var p = r && (r.servicios || []).length && manual ? manual : Math.max(t, manual);  // 2.38.1: igual que el puente
       $('#fTotal').innerHTML = '<b>' + p + '</b> pers.' + (manual && manual !== t ? ' (' + t + ' pern.)' : '') + ' · ' + capacidadDisponible() + ' plazas';
     }
     function alPulsar(e) {
@@ -2176,7 +2176,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       ['#fEnt', '#fSal', '#fHEnt', '#fHSal'].concat(todo ? ['#fPers'] : []).forEach(function (k) { $(k).disabled = !ab; });
       $$('#fTipo button, #fEstado button' + (todo ? ', #fFianza button, #fComidas button' : '')).forEach(function (b) { b.disabled = !ab; });
       $('#fCandado').innerHTML = ab ? '<b>Reserva reabierta.</b> Motivo: ' + esc(S.reab.motivo) + '.<br>Haz todos los cambios y pulsa «Guardar». Al salir se vuelve a bloquear.'
-        : textoCandado(r) + (puedeReabrir() ? '<br><button type="button" class="btn sec" id="fReabrir" style="margin-top:10px">Reabrir la reserva</button>' : '<br>Para cambiarlo, habla con un administrador.');
+        : textoCandado(r) + (r.liquidada ? '<br>La liquidación ya está validada: primero hay que abrirla con «Corregir la liquidación» (Gestionar › Salida y pago).' : puedeReabrir() ? '<br><button type="button" class="btn sec" id="fReabrir" style="margin-top:10px">Reabrir la reserva</button>' : '<br>Para cambiarlo, habla con un administrador.');
       if ($('#fReabrir')) $('#fReabrir').onclick = function () { reabrirReserva(r, pintaCandado); };
     }
     pintaCandado();
@@ -2214,7 +2214,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         cargando(true);
         // 2.38.0: reabierta, las comidas se ajustan en el mismo guardado (una sola anotación)
         var re = motivoReab(r), ajuste = re ? ajusteServicios(r, Object.assign({}, r, { entrada: d.entrada, salida: d.salida, horaEntrada: d.horaEntrada, horaSalida: d.horaSalida, tipo: d.tipo, comidas: d.comidas || r.comidas,
-          personas: Math.max(Number(d.personas) || 0, asignaciones.reduce(function (s, a) { return s + a.personas; }, 0)) })) : null;
+          personas: Number(d.personas) || r.personas })) : null;
         usarDB(function () { return DB.guardarReserva(d, asignaciones, '', re, ajuste); })
           .then(function (res) {
             lsDel(claveBorrador);
