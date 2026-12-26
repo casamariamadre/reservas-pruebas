@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.40.0';
+  var VERSION = '2.41.0';
   var VERSION_FECHA = '26/12/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -264,11 +264,16 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (tipo(r) !== 'Bloqueo') { if (!r.telefono) c.push('sin-tel'); else if (!r.email) c.push('sin-email'); }
     return c.join(' ');
   }
+  /** 2.41.0: aviso para la cocina (lo lee la app de Menús). Mientras el formulario está sin aplicar, lo que pide el grupo aún no ha llegado a la cocina. */
+  function avisoCocina(r) { return r.estado === 'Cancelada' ? '' : String(r.avisoCocina || '').trim(); }
+  function pideHorario(r) { var f = r.formulario; return r.estado !== 'Cancelada' && !!(f && f.estado === 'Recibido' && f.datos && f.datos.horarioEspecial === 'Sí'); }
+  function etiquetaHorario(r) { return avisoCocina(r) ? '<span class="etiqueta horario">Horario especial</span> ' : pideHorario(r) ? '<span class="etiqueta horario">Pide horario especial</span> ' : ''; }
   function etiquetas(r) {
     var t = '';
     if (r.estado === 'Cancelada') t += '<span class="etiqueta cancelada">Cancelada</span> ';
     else if (r.estado === 'Provisional' && tipo(r) !== 'Bloqueo') t += '<span class="etiqueta provisional">Provisional</span> ';
     if (r.formulario && r.formulario.estado === 'Recibido' && r.estado !== 'Cancelada') t += '<span class="etiqueta form">Formulario recibido</span> ';
+    t += etiquetaHorario(r);  // 2.41.0
     if (tipo(r) !== 'Alojamiento') t += '<span class="etiqueta tipo">' + esc(tipo(r)) + '</span> ';
     if (esPasada(r) && r.estado !== 'Cancelada') t += '<span class="etiqueta pasada">Pasada</span> ';
     if (tipo(r) !== 'Bloqueo') {
@@ -626,7 +631,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     modal('<p style="margin-bottom:10px"><b>' + esc(tf) + '</b></p>' + htmlCocinaDia(f) +
       (lista.length ? lista.map(function (r) {
         return '<button class="linea-dia ' + clases(r) + '" data-id="' + esc(r.id) + '"><span class="punto"></span><span><b>' + esc(r.grupo) + '</b><br>' +
-          '<small>' + (r.horaConfirmada === 'No' ? '' : esc(r.horaEntrada) + ' ') + legible(r.entrada) + ' → ' + (r.horaConfirmada === 'No' ? '' : esc(r.horaSalida) + ' ') + legible(r.salida) + (r.horaConfirmada === 'No' ? ' · hora por confirmar' : '') + '</small> ' + etiquetas(r) + '</span></button>';
+          '<small>' + (r.horaConfirmada === 'No' ? '' : esc(r.horaEntrada) + ' ') + legible(r.entrada) + ' → ' + (r.horaConfirmada === 'No' ? '' : esc(r.horaSalida) + ' ') + legible(r.salida) + (r.horaConfirmada === 'No' ? ' · hora por confirmar' : '') + (avisoCocina(r) ? '<br>Comidas: <b>' + esc(avisoCocina(r)) + '</b>' : '') + '</small> ' + etiquetas(r) + '</span></button>';
       }).join('') : '<p class="sub">Día libre.</p>') +
       '<div class="fila-btns" style="margin-top:12px"><button class="btn borde" data-r="0">Cerrar</button>' +
       (f >= hoyTxt() ? '<button class="btn" data-r="nueva">Nueva reserva este día</button>' : '') + '</div>',
@@ -794,6 +799,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var fDat = r.formulario && r.formulario.datos;
     var aler = (r.alergias && r.alergias.length) ? r.alergias : ((fDat && fDat.alergias) || []);
     if (!r.archivado && aler.length) P.push(aler.length + ' con alergias');
+    if (avisoCocina(r)) P.push('Horario especial de comidas: ' + avisoCocina(r));  // 2.41.0
     return P.map(esc).join(' · ');
   }
   function lineaRelacion(r) {
@@ -806,6 +812,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
     var estado = r.estado === 'Cancelada' ? ' <span class="r-canc">CANCELADA</span>' :
                  (r.estado === 'Provisional' && tipo(r) !== 'Bloqueo') ? ' <span class="r-prov">PROVISIONAL</span>' : '';
+    if (etiquetaHorario(r)) estado += ' <span class="r-prov">' + (avisoCocina(r) ? 'HORARIO ESPECIAL' : 'PIDE HORARIO ESPECIAL') + '</span>';  // 2.41.0
     var tipoTxt = tipo(r) === 'Día / sala' ? ' <span class="r-tipo">(sin alojamiento)</span>' : '';
     return { dias: rangoDias(r), titulo: esc(r.grupo), negrita: tipo(r) === 'Bloqueo', estado: estado, tipo: tipoTxt,
              detalle: partes.join(' · '), estancia: estanciaRelacion(r), motivos: S.relPend ? motivosPendientes(r).map(esc).join(' · ') : '', obs: r.observaciones ? esc(r.observaciones) : '', cancelada: r.estado === 'Cancelada', id: r.id };
@@ -1489,12 +1496,12 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
 
   // ---------- 2.38.0 · Bitácora en palabras claras ----------
   // La hoja guarda siempre los mismos nombres de acción (la app los usa para saber en qué paso está cada reserva). Aquí solo se decide cómo se leen.
-  var BIT_CAMPO = /^(grupo|responsable|teléfono|correo|entrada|hora de entrada|salida|hora de salida|personas|Personas|estado|tipo|paga fianza|hora confirmada|comidas|observaciones|entidad|CIF|domicilio|representante|DNI|cargo|fianza pagada \(€\)|precio cerrado adulto \(€\)|precio cerrado niño \(€\)|hab\. \d+|(?:Desayuno|Comida|Cena|Noche|Salón|Salas|Capilla|Garaje) \([^)]*\)): ([\s\S]*)$/;
+  var BIT_CAMPO = /^(grupo|responsable|teléfono|correo|entrada|hora de entrada|salida|hora de salida|personas|Personas|estado|tipo|paga fianza|hora confirmada|comidas|observaciones|aviso para la cocina|entidad|CIF|domicilio|representante|DNI|cargo|fianza pagada \(€\)|precio cerrado adulto \(€\)|precio cerrado niño \(€\)|hab\. \d+|(?:Desayuno|Comida|Cena|Noche|Salón|Salas|Capilla|Garaje) \([^)]*\)): ([\s\S]*)$/;
   var BIT_GRUPO = { grupo: 'nombre', responsable: 'contacto', 'teléfono': 'contacto', correo: 'contacto', entrada: 'fechas', salida: 'fechas', 'hora de entrada': 'fechas', 'hora de salida': 'fechas', personas: 'personas', Personas: 'personas',
-    estado: 'estado', tipo: 'tipo', 'paga fianza': 'fianza', 'fianza pagada (€)': 'importe', 'precio cerrado adulto (€)': 'precio', 'precio cerrado niño (€)': 'precio', comidas: 'comidas', observaciones: 'obs',
+    estado: 'estado', tipo: 'tipo', 'paga fianza': 'fianza', 'fianza pagada (€)': 'importe', 'precio cerrado adulto (€)': 'precio', 'precio cerrado niño (€)': 'precio', comidas: 'comidas', observaciones: 'obs', 'aviso para la cocina': 'cocina',
     entidad: 'doc', CIF: 'doc', domicilio: 'doc', representante: 'doc', DNI: 'doc', cargo: 'doc' };
   var BIT_TITULO = { nombre: 'Nombre del grupo cambiado', contacto: 'Contacto cambiado', personas: 'Personas cambiadas', estado: 'Estado cambiado', tipo: 'Tipo de reserva cambiado', fianza: '¿Paga fianza?', importe: 'Importe de la fianza cambiado',
-    precio: 'Precio cerrado cambiado', comidas: '¿Necesitan comidas?', obs: 'Observaciones cambiadas', doc: 'Datos para los documentos cambiados', hab: 'Habitaciones cambiadas', serv: 'Comidas, noches y salas cambiadas' };
+    precio: 'Precio cerrado cambiado', comidas: '¿Necesitan comidas?', obs: 'Observaciones cambiadas', cocina: 'Horario especial de comidas (aviso para la cocina)', doc: 'Datos para los documentos cambiados', hab: 'Habitaciones cambiadas', serv: 'Comidas, noches y salas cambiadas' };
   /** « · entrada: a → b · salida: c → d» → «Fechas cambiadas: entrada a → b, salida c → d». */
   function textoCambios(t) {
     var partes = [], orden = [], por = {};
@@ -1671,7 +1678,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           '<div class="dato"><span>Correo</span><span>' + mailHtml + '</span></div>' +
           '<div class="dato"><span>Personas' + (aloj && nHabs ? ' y hab.' : '') + '</span><span>' + persHabTxt + '</span></div>' +
           '<div class="dato"><span>Alergias</span><span>' + alerHtml + '</span></div>' +
-          (obsGrupo(r) ? '<div class="dato"><span>Observaciones del grupo</span><span>' + (obsGrupo(r).horario ? '<span class="ficha-ambar">Horario especial de comidas</span><br>' : '') + esc(obsGrupo(r).txt) + '</span></div>' : '') +  // 2.40.0
+          (avisoCocina(r) ? '<div class="dato"><span>Aviso para la cocina</span><span><span class="etiqueta horario">Horario especial</span><br>' + esc(avisoCocina(r)) + '</span></div>' : '') +  // 2.41.0
+          (obsGrupo(r) ? '<div class="dato"><span>Observaciones del grupo</span><span>' + (obsGrupo(r).horario && !avisoCocina(r) ? '<span class="ficha-ambar">Horario especial de comidas</span><br>' : '') + esc(obsGrupo(r).txt) + '</span></div>' : '') +  // 2.40.0
           '<div class="dato"><span>Fianza</span><span>' + senalHtml + '</span></div>' +
           (!canc ? '<div class="dato"><span>Ahora</span><span>' + faltaHtml + '</span></div>' : '')
         ) : '') +
@@ -1790,6 +1798,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
     vista.innerHTML = botonVolver() +
       '<p class="gest-fechas">' + esc(lineaFechasGestionar(r)) + '</p>' + // 2.7.1
+      (avisoCocina(r) ? '<div class="aviso-ocre"><b>Horario especial de comidas</b><br>' + esc(avisoCocina(r)) + '</div>' : pideHorario(r) ? '<div class="aviso-ocre"><b>Piden un horario especial de comidas</b><br>' + esc(obsGrupo(r).txt) + '<br><small>Llegará a la cocina cuando apliques el formulario.</small></div>' : '') +  // 2.41.0
       // 2.19.0: una sola lista, con un botón principal por paso
       (pasos.length ? fases.map(function (f) { return (f.id === 'f3' && casa ? '<p class="paso-casa">' + esc(casa) + '</p>' : '') + htmlFase(f); }).join('') : apartado('datos', 'Datos de la reserva', esc(r.responsable || tipo(r)), datos)) +
       // Bitácora plegada con número de anotaciones
@@ -1931,7 +1940,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var est = t === 'Bloqueo' ? 'Confirmada' : (d.estado === 'Confirmada' ? 'Confirmada' : 'Provisional');
       var as = t !== 'Alojamiento' ? [] : Object.keys(asigMap).filter(function (k) { return asigMap[k] > 0; }).sort(function (a, b) { return +a - +b; }).map(function (k) { return +k + ':' + asigMap[k]; });
       return JSON.stringify([t, String(d.grupo || '').trim(), String(d.responsable || '').trim(), formatoTel(d.telefono), String(d.email || '').trim(),
-        d.entrada || '', d.horaEntrada || '12:00', d.salida || '', d.horaSalida || '16:00', est, String(d.observaciones || '').trim(), String(d.personas || ''), as.join(','), d.pagaFianza === 'No' ? 'No' : 'Sí', d.comidas || '', d.precioCerrado === 'Sí' ? [d.precioAdulto || '', d.precioNino || ''] : '']);
+        d.entrada || '', d.horaEntrada || '12:00', d.salida || '', d.horaSalida || '16:00', est, String(d.observaciones || '').trim(), String(d.avisoCocina || '').trim(), String(d.personas || ''), as.join(','), d.pagaFianza === 'No' ? 'No' : 'Sí', d.comidas || '', d.precioCerrado === 'Sí' ? [d.precioAdulto || '', d.precioNino || ''] : '']);
     }
     var asigBase = {}; (fBase.asignaciones || []).forEach(function (a) { asigBase[a.habitacion] = a.personas; });
     var huellaBase = huellaForm(fBase, asigBase);
@@ -1963,6 +1972,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       '<div id="fComidasBloque" style="margin-top:12px"><label class="campo"><span>¿Necesitan comidas?</span></label><div class="segmento" id="fComidas"><button type="button" data-c="No">No</button><button type="button" data-c="Sí">Sí</button></div><p class="sub" id="fComidasAyuda" style="margin:6px 0 0"></p></div>' +
       '<label class="campo" id="fPersBloque" style="margin-top:12px"><span>Personas (total del grupo) *</span><input class="entrada" id="fPers" type="number" inputmode="numeric" min="1" max="999" value="' + esc(f.personas || '') + '" placeholder="Aproximadas"></label>' +
       '<label class="campo" style="margin-top:12px"><span>Observaciones</span><textarea class="entrada" id="fObs" maxlength="500" placeholder="Notas, peticiones… (más adelante: alergias y dietas)">' + esc(f.observaciones) + '</textarea></label>' +
+      '<label class="campo" id="fCocinaBloque" style="margin-top:12px"><span>Horario especial de comidas (aviso para la cocina)</span><textarea class="entrada" id="fCocina" rows="2" maxlength="300" placeholder="Por ejemplo: sábado, cena a las 20:00">' + esc(f.avisoCocina || '') + '</textarea><small class="ayuda">Lo lee la app de Menús. Solo días y horas ya acordados, sin nombres. Vacío: horarios de la Casa.</small></label>' +  // 2.41.0
       '</div>' +
       '<div class="tarjeta" id="fHabsBloque"><h2>Habitaciones</h2><p class="sub" style="margin-top:-6px">Personas que pernoctan en cada habitación.</p>' +
       '<div class="fila-btns" style="margin-bottom:6px"><button type="button" class="btn sec" id="fAuto">Repartir automáticamente</button><button type="button" class="btn borde" id="fVaciar">Vaciar</button></div>' +
@@ -1976,7 +1986,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         id: r ? r.id : undefined, tipo: tipoSel, grupo: $('#fGrupo').value.trim(), responsable: $('#fResp').value.trim(),
         telefono: formatoTel($('#fTel').value), email: $('#fEmail').value.trim(), entrada: $('#fEnt').value,
         horaEntrada: verHoras() ? ($('#fHEnt').value || defE) : defE, salida: $('#fSal').value, horaSalida: verHoras() ? ($('#fHSal').value || defS) : defS,
-        estado: tipoSel === 'Bloqueo' ? 'Confirmada' : estado, observaciones: $('#fObs').value.trim(), personas: $('#fPers').value,
+        estado: tipoSel === 'Bloqueo' ? 'Confirmada' : estado, observaciones: $('#fObs').value.trim(), avisoCocina: tipoSel === 'Bloqueo' ? '' : $('#fCocina').value.trim(), personas: $('#fPers').value,
         pagaFianza: tipoSel === 'Bloqueo' || nuevoDia() ? 'No' : pagaFianza,
         comidas: nuevoDia() ? comidas : undefined,
         precioCerrado: conPrecio() ? precioCerr : undefined, precioAdulto: conPrecio() && precioCerr === 'Sí' ? $('#fPcA').value.trim() : undefined, precioNino: conPrecio() && precioCerr === 'Sí' ? $('#fPcN').value.trim() : undefined,  // 2.17.0
@@ -2071,7 +2081,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       $('#fContacto').hidden = bloq; $('#fEstadoBloque').hidden = bloq || !yaConf; $('#fEstadoNota').hidden = bloq || yaConf;  // 2.17.0
       if ($('#fPrecioBloque')) $('#fPrecioBloque').hidden = !conPrecio();
       $('#fHabsBloque').hidden = true;  // 2.5.1: el reparto se hace en Gestionar (antes de la llegada); aquí solo las personas
-      $('#fPersBloque').hidden = bloq; $('#fFianzaBloque').hidden = bloq || nuevoDia();
+      $('#fPersBloque').hidden = bloq; $('#fCocinaBloque').hidden = bloq; $('#fFianzaBloque').hidden = bloq || nuevoDia();
       $('#fComidasBloque').hidden = !nuevoDia(); pintaHoras();
       $('#fTitGrupo').textContent = bloq ? 'Motivo' : 'Grupo';
       $('#fLblGrupo').textContent = bloq ? 'Motivo del bloqueo (p. ej., DESCANSO)' : 'Nombre del grupo / retiro *';
@@ -2930,7 +2940,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
     vista.innerHTML = botonVolver() +
       '<div class="tarjeta"><h2>' + esc(r.grupo) + '</h2><p class="sub" style="margin:-6px 0 0">Recibido el ' + marcaCorta(f.enviadoEl) + ' · estado: <b>' + esc(f.estado) + '</b></p>%%RESUMEN%%' +
-      (obsGrupo(r) ? '<div class="aviso-ocre" style="margin-bottom:0"><b>' + (obsGrupo(r).horario ? 'Necesitan un horario especial de comidas' : 'Observaciones del grupo') + '</b><br>' + esc(obsGrupo(r).txt) + (obsGrupo(r).horario ? '<br><small>Acordadlo con el grupo y avisad a la cocina: la app no cambia los horarios.</small>' : '') + '</div>' : '') + '</div>' +
+      (obsGrupo(r) ? '<div class="aviso-ocre" style="margin-bottom:0"><b>' + (obsGrupo(r).horario ? 'Necesitan un horario especial de comidas' : 'Observaciones del grupo') + '</b><br>' + esc(obsGrupo(r).txt) + (obsGrupo(r).horario ? '<br><small>Acordadlo con el grupo. Al aplicar el formulario, revisad el aviso que verá la cocina: la app no cambia los horarios.</small>' : '') + '</div>' : '') + '</div>' +
       (d.horas ? '<div class="tarjeta"><h2>Llegada y salida</h2>' +  // 2.7.0
         fila('Llegada (' + legible(r.entrada) + ')', d.horas.entrada, r.horaEntrada + (r.horaConfirmada === 'No' ? ' (por confirmar)' : ''), 'hora de llegada') +
         fila('Salida (' + legible(r.salida) + ')', d.horas.salida, r.horaSalida + (r.horaConfirmada === 'No' ? ' (por confirmar)' : ''), 'hora de salida') + '</div>' : '') +
@@ -2991,11 +3001,17 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           return { fecha: x.fecha, servicio: x.servicio, adultos: x.total - b - n, ninos: n, bebes: b };
         }).concat((d.salas || []).map(function (x) { return { fecha: x.fecha, servicio: x.sala, adultos: 1, ninos: 0, bebes: 0 }; })) })).total;
       var avisoImp = antesImp > 0 && Math.abs(antesImp - despuesImp) >= 0.005 ? '<div class="aviso-suave" id="frImporte" style="margin:0 0 10px">El importe previsto pasa de <b>' + euros(antesImp) + '</b> a <b>' + euros(despuesImp) + '</b>. Conviene comentárselo al grupo.</div>' : '';
-      confirmar(avisoImp + avisoSol + 'Se pasarán a la reserva ' + (d.horas ? 'las horas de llegada y salida, ' : '') + 'el teléfono, el correo, el número de personas, los datos para documentos, los servicios por día, las salas y las alergias. Después podrás corregir lo que quieras.' +
+      // 2.41.0: el aviso para la cocina lo revisa y acepta el gestor aquí mismo (nunca llega sin revisar)
+      var og = obsGrupo(r), conAviso = !!(og && og.horario) || !!r.avisoCocina, tCoc = (r.avisoCocina || (og && og.horario ? og.txt : '')).slice(0, 300);
+      var cajaCocina = conAviso ? '<div class="aviso-ocre" style="margin:0 0 12px"><b>Horario especial de comidas: aviso para la cocina</b>' +
+        (r.avisoCocina && og && og.txt && og.txt !== r.avisoCocina ? '<br><small>El grupo ha escrito: ' + esc(og.txt) + '</small>' : '') +
+        '<textarea class="entrada" id="frCocina" rows="3" maxlength="300" style="margin-top:8px" aria-label="Aviso para la cocina">' + esc(tCoc) + '</textarea><small>Deja solo los días y las horas acordados, sin nombres ni otros datos. Vacío: la cocina no recibe ningún aviso.</small></div>' : '';
+      confirmar(cajaCocina + avisoImp + avisoSol + 'Se pasarán a la reserva ' + (d.horas ? 'las horas de llegada y salida, ' : '') + 'el teléfono, el correo, el número de personas, los datos para documentos, los servicios por día, las salas y las alergias. Después podrás corregir lo que quieras.' +
         (tieneElec ? ' Las habitaciones que eligió el grupo se guardarán como reparto (sustituyen al que hubiera).' : ''), 'Aplicar').then(function (ok) {
         if (!ok) return;
+        var avC = conAviso && $('#frCocina') ? $('#frCocina').value.trim() : undefined;  // 2.41.0
         cargando(true);
-        usarDB(function () { return DB.aplicarFormulario(r.id); }).then(function (res) {
+        usarDB(function () { return DB.aplicarFormulario(r.id, avC); }).then(function (res) {
           var rep = res && res.reparto;
           if (rep && rep.faltan > 0) {
             var nl = rep.noLibres || [];
@@ -3466,6 +3482,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         '<div class="hf-kv"><span>CIF</span><span>' + valOpc(g.cif || (fDat && fDat.grupo && fDat.grupo.cif)) + '</span></div>' +
         '<div class="hf-kv"><span>Personas</span><span>' + esc(persTxt) + '</span></div>') +
       (r.observaciones ? '<div class="hf-kv"><span>Observaciones</span><span>' + esc(r.observaciones) + '</span></div>' : '') +
+      (avisoCocina(r) ? '<div class="hf-kv"><span>Aviso para la cocina</span><span><b>Horario especial:</b> ' + esc(avisoCocina(r)) + '</span></div>' : '') +  // 2.41.0
       (obsGrupo(r) ? '<div class="hf-kv"><span>Observaciones del grupo</span><span>' + (obsGrupo(r).horario ? '<b>Horario especial de comidas.</b> ' : '') + esc(obsGrupo(r).txt) + '</span></div>' : '') +  // 2.40.0
       '</div>';
 
