@@ -3,8 +3,8 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.38.1';
-  var VERSION_FECHA = '24/12/2026';
+  var VERSION = '2.39.0';
+  var VERSION_FECHA = '26/12/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
   var $ = function (s, el) { return (el || document).querySelector(s); };
@@ -1018,6 +1018,25 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
    */
   var DESDE_ENVIO = '2026-12-20 17:00';
   function faltaEnviar(r, accion) { var b = ultimaNota(r, [accion]); return !!b && /^v\d/.test(b.detalle || '') && b.fecha >= DESDE_ENVIO; }
+  /** 2.39.0: el presupuesto actualizado también se da por cerrado sin enviarlo («Actualizar sin enviar»). Devuelve esa anotación si es lo último, o null. */
+  var MOTIVOS_SIN_ENVIO = ['Ajuste interno', 'Ya lo han aceptado'];
+  function cerradoSinEnviar(r) { var b = ultimaNota(r, ['Presupuesto actualizado enviado', 'Presupuesto actualizado sin enviar']); return b && b.accion === 'Presupuesto actualizado sin enviar' ? b : null; }
+  function faltaActualizado(r) { return !cerradoSinEnviar(r) && faltaEnviar(r, 'Presupuesto actualizado enviado'); }
+  function motivoSinEnvio(b) { return String(b.detalle || '').replace(/^v\d+ · /, ''); }
+  /** 2.39.0: deja en verde el presupuesto actualizado sin enviar nada. Queda anotado que no se envió, y por qué. */
+  function actualizarSinEnviar(r) {
+    if (S.sinConexion) return toast('Sin conexión.', true);
+    var u = ultValidada(r, 'actualizado'); if (!u) return;
+    modal('<p><b>Actualizar sin enviar · v' + u.version + '</b></p><p class="sub">El paso queda hecho y no se envía nada al grupo. En la bitácora constará que no se ha enviado. Si el grupo abre su enlace, verá el total actualizado.</p>' +
+      '<p class="sub" style="margin:10px 0 6px">¿Por qué no se envía?</p><div class="fila-btns">' + MOTIVOS_SIN_ENVIO.map(function (m, i) { return '<button class="btn" data-m="' + i + '">' + esc(m) + '</button>'; }).join('') + '</div>' +
+      '<div class="fila-btns" style="margin-top:8px"><button class="btn borde" data-m="no">‹ Volver</button></div>', function (e, cerrar) {
+      var b = e.target.closest('[data-m]'); if (!b) return;
+      cerrar(); if (b.dataset.m === 'no') return;
+      var x = reserva(r.id), n = x && ultValidada(x, 'actualizado');
+      if (!n || n.eid !== u.eid || !faltaActualizado(x)) { repintarSiToca(r.id); return toast('La reserva ha cambiado mientras tanto. Revísala otra vez.', true); }
+      anotar(x, 'presupuesto_actualizado_sin_envio', 'v' + u.version + ' · ' + MOTIVOS_SIN_ENVIO[+b.dataset.m]);
+    });
+  }
   function accionEnvio(r) { return diaNuevo(r) ? 'Presupuesto enviado' : 'Contrato enviado'; }
   /** 2.19.0: la última copia que tiene el grupo: la validada o, en enlaces anteriores, la que el grupo vio al abrirlo. */
   function ultEnviada(r, tipoDoc) { return ultValidada(r, tipoDoc) || (tipoDoc === 'presupuesto' && r.firma ? emisionesDe(r, 'presupuesto').pop() : null) || null; }
@@ -1134,9 +1153,9 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (falta) Object.assign(pre, { e: 'aviso', ocre: true, txt: 'Validado · falta enviarlo', cq: cuandoQuien(nEnv), main: enviar('Enviar al grupo'), sig: 'Enviar el presupuesto al grupo' });
     else if (cambios && !r.liquidada && !pasada) Object.assign(pre, { e: 'aviso', ocre: true, txt: 'Enviado · hay cambios sin validar', cq: cqF, main: bIr('Revisar los cambios', 'hoja/' + idq + '?modo=presupuesto&cambios=1&' + q('presupuesto')), sig: 'Revisar los cambios del presupuesto' });
     else if (firmado && ultValidada(r, 'actualizado')) {  // 2.31.0: rige el presupuesto actualizado (sin firma nueva)
-      var uA = ultValidada(r, 'actualizado'), fA = faltaEnviar(r, 'Presupuesto actualizado enviado');
-      Object.assign(pre, fA ? { e: 'aviso', ocre: true, txt: 'Presupuesto actualizado v' + uA.version + ' · falta enviarlo', cq: cqF, main: { txt: 'Enviar al grupo', fn: function () { enviarValidado(r, 'actualizado'); } }, sig: 'Enviar el presupuesto actualizado' }
-        : { e: 'ok', txt: quien + ' · rige la v' + uA.version, cq: cqF });
+      var uA = ultValidada(r, 'actualizado'), fA = faltaActualizado(r), sE = cerradoSinEnviar(r);
+      Object.assign(pre, fA ? { e: 'aviso', ocre: true, txt: 'Presupuesto actualizado v' + uA.version + ' · falta enviarlo', cq: cqF, main: { txt: 'Enviar al grupo', fn: function () { enviarValidado(r, 'actualizado'); } }, ver: [{ txt: 'Actualizar sin enviar', fn: function () { actualizarSinEnviar(r); } }], sig: 'Enviar el presupuesto actualizado' }
+        : { e: 'ok', txt: quien + ' · rige la v' + uA.version, cq: cqF + (sE ? ' · v' + uA.version + ' sin enviar: ' + motivoSinEnvio(sE).toLowerCase() : '') });
     }
     else if (firmado) Object.assign(pre, { e: 'ok', txt: quien, cq: cqF });
     else if (validado && !conFirma) Object.assign(pre, { e: 'ok', txt: 'Enviado', cq: cqF });
@@ -1449,7 +1468,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
   /** 2.10.1: las marcas y notas salen en pantalla al momento y se guardan por detrás (los textos son los del puente). */
   var MARCAS = { nota: 'Nota', reserva_confirmada: 'Reserva confirmada', fianza_pagada: 'Fianza pagada', fianza_pendiente: 'Fianza pendiente', cobrado: 'Cobrado', cobrado_no: 'Cobro: marcado sin cobrar',
     fianza_descontada: 'Fianza descontada en la liquidación', fianza_por_devolver: 'Devolver fianza', fianza_devuelta: 'Fianza devuelta', fianza_devolucion_no: 'Fianza: marca deshecha',
-    liquidacion_no: 'Liquidación: marcada sin enviar' };
+    liquidacion_no: 'Liquidación: marcada sin enviar', presupuesto_actualizado_sin_envio: 'Presupuesto actualizado sin enviar' };
   function anotar(r, tipoNota, texto, ok) {
     if (S.sinConexion) return toast('Sin conexión.', true);
     if (MARCAS[tipoNota]) {
@@ -1534,6 +1553,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (a === 'Formulario: cambios al aplicar') return 'Al aplicar el formulario del grupo · ' + cam;
     if (a === 'Formulario: cambios de habitaciones') return 'Según el formulario del grupo · ' + cam;
     if (cam) return a + ' · ' + cam;
+    if (a === 'Presupuesto actualizado sin enviar') return 'Presupuesto actualizado' + (d.match(/^v\d+/) ? ' ' + d.match(/^v\d+/)[0] : '') + ' · sin enviar al grupo · ' + motivoSinEnvio(b);  // 2.39.0
     if (a === 'Liquidación: marcada sin enviar') return 'Liquidación abierta para corregirla' + (d && d.indexOf('→') < 0 ? ' · Motivo: ' + d : '');
     if (b.fecha >= DESDE_ENVIO && ver) {  // 2.19.0: validar y enviar son dos anotaciones
       if (a === 'Contrato enviado' || a === 'Presupuesto enviado') return 'Presupuesto validado' + ver;
@@ -2602,13 +2622,13 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
     function dibujar(s) {
       var t = s.tipo, borr = t === 'borrador', em = s.em, liqu = modo === 'liquidacion', v = em ? 'v' + em.version : '', cuando = em && (em.enviadoEl || !s.fecha) ? marcaLegible(em.enviadoEl || em.el) : s.fecha ? marcaLegible(s.fecha) : '';
-      var falta = !borr && (liqu ? faltaEnlacePago(r) : (t === 'fijo' || t === 'cambios') && faltaEnviar(r, s.nueva ? 'Presupuesto actualizado enviado' : accionEnvio(r)));
+      var falta = !borr && (liqu ? faltaEnlacePago(r) : (t === 'fijo' || t === 'cambios') && (s.nueva ? faltaActualizado(r) : faltaEnviar(r, accionEnvio(r)))), sinEnv = s.nueva && !borr ? cerradoSinEnviar(r) : null;
       var corregir = !r.liquidada && (borr || (!liqu && (t === 'fijo' || t === 'antes'))) ? '<button class="btn sec" id="hServ">Corregir servicios</button>' : '';
       var imprimir = ['fijo', 'cambios', 'antes', 'aceptado'].indexOf(t) >= 0 ? '<button class="btn sec" id="hPdf">Imprimir / PDF</button>' : '';
       var main = borr ? '<button class="btn" id="hValidar">Validar</button>' : t === 'cambios' && !falta ? '<button class="btn" id="hCambios">Revisar los cambios</button>'
-        : t === 'fijo' || t === 'cambios' || t === 'antes' ? '<button class="btn' + (falta ? '' : ' sec') + '" id="hEnviar">' + (falta ? 'Enviar al grupo' : 'Reenviar') + '</button>' : '';
+        : t === 'fijo' || t === 'cambios' || t === 'antes' ? '<button class="btn' + (falta ? '' : ' sec') + '" id="hEnviar">' + (falta || sinEnv ? 'Enviar al grupo' : 'Reenviar') + '</button>' + (falta && s.nueva ? '<button class="btn sec" id="hSinEnv">Actualizar sin enviar</button>' : '') : '';
       var nota = s.nueva && borr ? '<b>Borrador de la versión nueva.</b> El presupuesto aceptado no cambia. Al validarla, esta versión será la que rige, sin firma nueva' + (em ? ' (sustituye a la v' + em.version + ')' : '') + '. Hasta que pulses «Validar» no se puede imprimir ni enviar.'
-        : s.nueva ? '<b>' + (falta ? 'Validado' : 'Enviado') + ' · v' + em.version + '</b> (' + esc(cuando) + '). Es el presupuesto que rige; el aceptado no cambia.' + (falta ? ' Falta enviarlo al grupo.' : '')
+        : s.nueva ? '<b>' + (falta || sinEnv ? 'Validado' : 'Enviado') + ' · v' + em.version + '</b> (' + esc(cuando) + '). Es el presupuesto que rige; el aceptado no cambia.' + (falta ? ' Falta enviarlo al grupo.' : sinEnv ? ' No se ha enviado al grupo: ' + esc(motivoSinEnvio(sinEnv).toLowerCase()) + '.' : '')
         : t === 'aceptado' ? 'Copia fija de lo que aceptó el grupo. Si el grupo pide un cambio, se reabre la reserva («Editar») y se valida una versión nueva, sin firma nueva.'
         : borr ? '<b>Borrador.</b> Solo para revisarlo aquí: hasta que pulses «Validar» no se puede imprimir ni enviar.' + (em && !liqu ? ' El grupo sigue viendo la ' + v + ', del ' + esc(cuando) + '.' : '') + (s.antes === 'otro' ? ' Lo que se envió antes no cambia: su PDF está en Drive.' : '')
         : t === 'nada' ? 'Se envió el ' + esc(cuando) + ', antes de que la app guardara copias. Lo que recibió el grupo es el PDF archivado en Drive.'
@@ -2625,6 +2645,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         : '<p class="hd-aviso">Esta reserva se marcó como firmada en papel (antes de la versión 2.8.0) y no tiene guardada la foto del presupuesto. Su PDF, si se envió, está en Drive (Presupuesto).</p>';
       $('#hNoImp').hidden = !borr;
       if ($('#hEnviar')) $('#hEnviar').onclick = function () { enviarValidado(r, doc); };
+      if ($('#hSinEnv')) $('#hSinEnv').onclick = function () { actualizarSinEnviar(r); };  // 2.39.0
       if ($('#hValidar')) $('#hValidar').onclick = function () { validarHoja(r, doc, !!descontarFz); };
       if ($('#hAcep')) $('#hAcep').onclick = function () { ir('hoja/' + idq + '?modo=presupuesto&firmado=1' + sufOrigen); };
       if ($('#hCambios')) $('#hCambios').onclick = function () { reemplazar('hoja/' + idq + '?modo=presupuesto&cambios=1' + sufOrigen); };
@@ -3462,7 +3483,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       : (fi && fi.actualizadoEl ? legible(String(fi.actualizadoEl).slice(0, 10)) : '');
     var impAct = (fi && fi.importeActualizado !== '' && fi.importeActualizado != null && !isNaN(+fi.importeActualizado)) ? +fi.importeActualizado : null;
     var preActTxt = (pa.enviado || paFecha)
-      ? 'Enviado' + (fi && fi.version ? ' (v' + fi.version + ')' : '') + (paFecha ? ' el ' + paFecha : '') + (impAct != null ? ' (' + euros(impAct) + ')' : (hojaCalc.total ? ' (' + euros(hojaCalc.total) + ')' : ''))
+      ? (cerradoSinEnviar(r) ? 'Sin enviar al grupo' : 'Enviado') + (fi && fi.version ? ' (v' + fi.version + ')' : '') + (paFecha ? ' el ' + paFecha : '') + (impAct != null ? ' (' + euros(impAct) + ')' : (hojaCalc.total ? ' (' + euros(hojaCalc.total) + ')' : ''))
       : 'Sin enviar';
     var totalVigente = hojaCalc.total || impAct || impIni || 0;  // 2.21.0: lo que hay ahora en la reserva
     var restoNum = Math.max(0, Math.round((totalVigente - impSenalNum) * 100) / 100);
