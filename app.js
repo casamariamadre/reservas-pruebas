@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.39.0';
+  var VERSION = '2.40.0';
   var VERSION_FECHA = '26/12/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -1551,6 +1551,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (a === 'Modificar') return cam || 'Datos de la reserva guardados';
     if (a === 'Servicios') return cam || 'Servicios guardados';
     if (a === 'Formulario: cambios al aplicar') return 'Al aplicar el formulario del grupo · ' + cam;
+    if (a === 'Formulario: observaciones') return 'Observaciones del grupo en el formulario: ' + d;  // 2.40.0
     if (a === 'Formulario: cambios de habitaciones') return 'Según el formulario del grupo · ' + cam;
     if (cam) return a + ' · ' + cam;
     if (a === 'Presupuesto actualizado sin enviar') return 'Presupuesto actualizado' + (d.match(/^v\d+/) ? ' ' + d.match(/^v\d+/)[0] : '') + ' · sin enviar al grupo · ' + motivoSinEnvio(b);  // 2.39.0
@@ -1670,6 +1671,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           '<div class="dato"><span>Correo</span><span>' + mailHtml + '</span></div>' +
           '<div class="dato"><span>Personas' + (aloj && nHabs ? ' y hab.' : '') + '</span><span>' + persHabTxt + '</span></div>' +
           '<div class="dato"><span>Alergias</span><span>' + alerHtml + '</span></div>' +
+          (obsGrupo(r) ? '<div class="dato"><span>Observaciones del grupo</span><span>' + (obsGrupo(r).horario ? '<span class="ficha-ambar">Horario especial de comidas</span><br>' : '') + esc(obsGrupo(r).txt) + '</span></div>' : '') +  // 2.40.0
           '<div class="dato"><span>Fianza</span><span>' + senalHtml + '</span></div>' +
           (!canc ? '<div class="dato"><span>Ahora</span><span>' + faltaHtml + '</span></div>' : '')
         ) : '') +
@@ -1692,6 +1694,11 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     $('#dIrGestionar').onclick = function () { ir('gestionar/' + idq); };
   }
 
+  /** 2.40.0: lo que el grupo escribió en «Observaciones» de su formulario: { txt, horario } o null. */
+  function obsGrupo(r) {
+    var d = r.formulario && r.formulario.datos, t = String((d && d.habitaciones && d.habitaciones.observaciones) || '').trim(), h = !!d && d.horarioEspecial === 'Sí';
+    return t || h ? { txt: t, horario: h } : null;
+  }
   // 2.7.1: línea fija con tipo y fechas debajo del título de Gestionar
   /** 2.30.0: números de presupuesto y liquidación (CMM-P-27/001…), si los tiene. */
   function numerosHtml(r) {
@@ -2564,7 +2571,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     var c = calcularHoja(r), g = r.grupoDatos || {}, px = { adultos: 0, ninos: 0, bebes: 0 }, hay = false, sinH = r.horaConfirmada === 'No', liq = modo === 'liquidacion';
     (r.servicios || []).forEach(function (x) { if (SALAS.indexOf(x.servicio) < 0) { hay = true; px.adultos = Math.max(px.adultos, x.adultos || 0); px.ninos = Math.max(px.ninos, x.ninos || 0); px.bebes = Math.max(px.bebes, x.bebes || 0); } });
     if (!hay) px.adultos = Number(r.personas) || 0;
-    return { borrador: true, diseno: 2, modo: modo, el: hoyTxt(), ref: r.id, numero: (liq ? r.numLiquidacion : r.numPresupuesto) || '', grupo: r.grupo, responsable: r.responsable, telefono: r.telefono, entidad: g.entidad, cif: g.cif, direccion: g.direccion,
+    return { borrador: true, diseno: 2, avisoHor: modo === 'presupuesto' && !diaNuevo(r) ? 'firma' : 'casa', modo: modo, el: hoyTxt(), ref: r.id, numero: (liq ? r.numLiquidacion : r.numPresupuesto) || '', grupo: r.grupo, responsable: r.responsable, telefono: r.telefono, entidad: g.entidad, cif: g.cif, direccion: g.direccion,
       entrada: r.entrada, salida: r.salida, horaEntrada: sinH ? '' : r.horaEntrada, horaSalida: sinH ? '' : r.horaSalida, horaConfirmada: r.horaConfirmada, pax: px,
       servicios: (r.servicios || []).map(function (x) { return [x.fecha, x.servicio, x.adultos || 0, x.ninos || 0, x.bebes || 0]; }),
       lineas: c.lineas, total: c.total, notaAst: c.notaAst,
@@ -2922,7 +2929,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       }
     }
     vista.innerHTML = botonVolver() +
-      '<div class="tarjeta"><h2>' + esc(r.grupo) + '</h2><p class="sub" style="margin:-6px 0 0">Recibido el ' + marcaCorta(f.enviadoEl) + ' · estado: <b>' + esc(f.estado) + '</b></p>%%RESUMEN%%</div>' +
+      '<div class="tarjeta"><h2>' + esc(r.grupo) + '</h2><p class="sub" style="margin:-6px 0 0">Recibido el ' + marcaCorta(f.enviadoEl) + ' · estado: <b>' + esc(f.estado) + '</b></p>%%RESUMEN%%' +
+      (obsGrupo(r) ? '<div class="aviso-ocre" style="margin-bottom:0"><b>' + (obsGrupo(r).horario ? 'Necesitan un horario especial de comidas' : 'Observaciones del grupo') + '</b><br>' + esc(obsGrupo(r).txt) + (obsGrupo(r).horario ? '<br><small>Acordadlo con el grupo y avisad a la cocina: la app no cambia los horarios.</small>' : '') + '</div>' : '') + '</div>' +
       (d.horas ? '<div class="tarjeta"><h2>Llegada y salida</h2>' +  // 2.7.0
         fila('Llegada (' + legible(r.entrada) + ')', d.horas.entrada, r.horaEntrada + (r.horaConfirmada === 'No' ? ' (por confirmar)' : ''), 'hora de llegada') +
         fila('Salida (' + legible(r.salida) + ')', d.horas.salida, r.horaSalida + (r.horaConfirmada === 'No' ? ' (por confirmar)' : ''), 'hora de salida') + '</div>' : '') +
@@ -2948,7 +2956,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       (tipo(r) === 'Alojamiento' ? '<div class="tarjeta' + (elecForm.length ? ' fr-hab-card' : '') + '"><h2>Habitaciones</h2>' +
         planoFormHtml + avisoNoLibresHtml +
         '<div class="dato"><span>Habitaciones que proponen</span><span>' + esc(txtElec) + '</span></div>' +
-        (h.observaciones ? fila('Observaciones', h.observaciones) : '') + '</div>' : '') +
+        '</div>' : '') +
       '<div class="tarjeta"><h2>Alergias</h2>' + (r.archivado ? '<p class="sub">Archivadas el ' + esc(legible(r.archivado.slice(0, 10))) + '.</p>' : (d.alergias || []).length ? d.alergias.map(function (a) {
         return '<div class="dato"><span>' + esc(nomAlergia(a.persona)) + '</span><span>' + esc(a.alergenos.concat(a.otras ? [a.otras] : []).join(', ')) + '</span></div>';
       }).join('') : '<p class="sub">Ninguna.</p>') + '</div>' +
@@ -3458,6 +3466,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
         '<div class="hf-kv"><span>CIF</span><span>' + valOpc(g.cif || (fDat && fDat.grupo && fDat.grupo.cif)) + '</span></div>' +
         '<div class="hf-kv"><span>Personas</span><span>' + esc(persTxt) + '</span></div>') +
       (r.observaciones ? '<div class="hf-kv"><span>Observaciones</span><span>' + esc(r.observaciones) + '</span></div>' : '') +
+      (obsGrupo(r) ? '<div class="hf-kv"><span>Observaciones del grupo</span><span>' + (obsGrupo(r).horario ? '<b>Horario especial de comidas.</b> ' : '') + esc(obsGrupo(r).txt) + '</span></div>' : '') +  // 2.40.0
       '</div>';
 
     // Columna 2: Presupuesto y señal
@@ -3536,7 +3545,6 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           if (Array.isArray(fh.eleccion) && fh.eleccion.length) {
             pedido.push('Habitaciones propuestas: ' + fh.eleccion.map(function (a) { return a.habitacion + ' (' + a.personas + ')'; }).join(', '));
           }
-          if (fh.observaciones) pedido.push('«' + fh.observaciones + '»');
         }
         secHab = '<h2 class="nd-h">Habitaciones</h2><p class="hf-sub"><b>Sin reparto.</b>' +
           (pedido.length ? ' En el formulario: ' + esc(pedido.join(' · ')) + '.' : '') + '</p>';

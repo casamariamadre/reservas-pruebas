@@ -144,6 +144,10 @@
   }
   function kv(filas) { return '<table class="nd-tabla nd-kv"><tbody>' + filas.filter(function (f) { return f && f[1]; }).map(function (f) { return '<tr><td class="l">' + f[0] + '</td><td class="l">' + f[1] + '</td></tr>'; }).join('') + '</tbody></table>'; }
 
+  /** 2.40.0: dónde pedir otros horarios de comida. Antes de firmar, en la firma; en lo demás, a la Casa. Sin la marca «avisoHor» (lo emitido antes), la frase de siempre. */
+  function otrosHorarios(d) {
+    return !d.avisoHor ? 'Si necesitáis otros, indicadlo en observaciones.' : d.avisoHor === 'firma' && d.modo === 'presupuesto' ? 'Si necesitáis otros, indicadlo en observaciones al firmar.' : 'Si necesitáis otros, avisad a la Casa.';
+  }
   /** 2.28.0: fila «Total» de los servicios, por columnas. Solo en los documentos hechos desde esta versión (lo emitido antes no cambia). */
   var DESDE_TOTALES = '2026-12-22 21:00';
   function totalServicios(d, m) {
@@ -172,7 +176,7 @@
       tabla([['Día', 'l']].concat(COMIDAS.map(function (c) { return [c, '']; }), [['Noche', ''], ['Salas', 'l']]), dias(d.entrada, d.salida).map(function (t) {
         return ['<b class="nd-nw">' + esc(corto(t)) + '</b>'].concat(COMIDAS.concat(['Noche']).map(function (s) { return celda(t, s); }), [SALAS.filter(function (s) { return m[t + '|' + s]; }).join(', ') || '—']);
       }), totalServicios(d, m)) +
-      (!liq && d.horarios ? '<div class="nd-nota">Horarios de la Casa: desayuno ' + esc(hCorta(d.horarios.desayuno)) + ' · comida ' + esc(hCorta(d.horarios.comida)) + ' · cena ' + esc(hCorta(d.horarios.cena)) + '. Si necesitáis otros, indicadlo en observaciones.</div>' : '') +
+      (!liq && d.horarios ? '<div class="nd-nota">Horarios de la Casa: desayuno ' + esc(hCorta(d.horarios.desayuno)) + ' · comida ' + esc(hCorta(d.horarios.comida)) + ' · cena ' + esc(hCorta(d.horarios.cena)) + '. ' + otrosHorarios(d) + '</div>' : '') +
       h2(liq ? 'Importe' : 'Importe previsto') +
       tabla([['Concepto', 'l'], ['Unidades', 'r'], ['Precio', 'r'], ['Importe', 'r']], (d.lineas || []).length ? d.lineas.map(function (l) {
         return [esc(l.txt), esc(l.u), l.incluido ? 'incluido' : euros(l.p), l.incluido ? 'incluido' : l.imp == null ? '—' : euros(l.imp)];
@@ -247,10 +251,12 @@
         var o = por[t] || {}; return ['<b class="nd-nw">' + esc(corto(t)) + '</b>'].concat(COMIDAS.concat(['Noche']).map(function (s) { return o[s] ? esc(o[s]) : '—'; }), [esc((o.salas || []).join(', ')) || '—']);
       })) +
       h2('Alergias e intolerancias') + (d.archivado ? '<p>Archivadas el ' + legible(d.archivado) + '.</p>' : al.length ? al.map(function (a) { return '<div><b>' + (/^[A-Z]{1,2}$/.test(a.persona) ? 'Persona ' : '') + esc(a.persona) + ':</b> ' + esc((a.alergenos || []).concat(a.otras ? [a.otras] : []).join(', ')) + '</div>'; }).join('') : '<p>Ninguna.</p>');
-    if (f.servicios && f.servicios.some(function (x) { return x.servicio === 'Noche'; }) || el.length || h.observaciones) {
+    if (f.servicios && f.servicios.some(function (x) { return x.servicio === 'Noche'; }) || el.length || h.observaciones && !f.horarioEspecial) {
       cuerpo += h2('Habitaciones') + '<p>' + (el.length ? el.map(function (a) { return '<b>' + a.habitacion + '</b> (' + a.personas + ')'; }).join(' · ') + ' — ' + pl(n, 'persona', 'personas') + ' en ' + pl(el.length, 'habitación', 'habitaciones') + '. Es una propuesta: la Casa la revisa y confirma.' : 'Sin indicar: reparte la Casa.') + '</p>' + (extra.plano || '') +
-        (h.observaciones ? '<p><b>Observaciones:</b> ' + esc(h.observaciones) + '</p>' : '');
+        (h.observaciones && !f.horarioEspecial ? '<p><b>Observaciones:</b> ' + esc(h.observaciones) + '</p>' : '');
     }
+    // 2.40.0: apartado propio, también en Día / sala (lo recibido antes conserva su sitio)
+    if (f.horarioEspecial && (h.observaciones || f.horarioEspecial === 'Sí')) cuerpo += h2('Observaciones') + '<p>' + (f.horarioEspecial === 'Sí' ? '<b>Necesitan un horario especial de comidas.</b> ' : '') + esc(h.observaciones) + '</p>';
     cuerpo += extra.presupuesto || '';
     if (extra.nota) cuerpo += '<div class="nd-nota">' + extra.nota + '</div>';
     return marco({ titulo: 'Formulario', pie: 'Formulario del grupo', casa: d.casa, cuerpo: cuerpo, estado: extra.estado || ['Recibido el ' + legible(d.el) + ' ' + esc(String(d.el || '').slice(11, 16)), 'Versión ' + esc(d.version)] });

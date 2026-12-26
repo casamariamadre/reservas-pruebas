@@ -237,7 +237,7 @@
   function horariosHtml(firmado) {
     var h = INFO.horarios; if (!h) return '';
     return '<div class="pre-horarios"><b>Horarios de la Casa</b> · Desayuno ' + esc(hCorta(h.desayuno)) + ' · Comida ' + esc(hCorta(h.comida)) + ' · Cena ' + esc(hCorta(h.cena)) +
-      '<br><span>' + (firmado ? 'Si necesitan otros horarios, consúltenlo con la Casa.' : 'Si necesitan otros horarios, indíquenlo en «Observaciones» al firmar.') + '</span></div>';
+      '<br><span>' + (firmado ? 'Si necesitáis otros horarios, indicadlo en el formulario de preparación o avisad a la Casa.' : 'Si necesitan otros horarios, indíquenlo en «Observaciones» al firmar.') + '</span></div>';
   }
   /** 2.8.0: presupuesto actualizado después de aceptar (versión aparte; el aceptado no cambia). */
   function actualizadoHtml() {
