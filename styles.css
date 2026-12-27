@@ -1640,3 +1640,9 @@ button.aviso-arch { display: block; width: 100%; text-align: left; border: 0; fo
 .fase .sub-pasos { margin: 4px 0 8px 22px; padding-left: 16px; border-left: 2px solid #E0D3CB; }
 .fase .sub-pasos > li { position: relative; }
 .fase .sub-pasos > li::before { content: ''; position: absolute; left: -16px; top: 20px; width: 12px; border-top: 2px solid #E0D3CB; }
+
+/* 2.42.0 · Paso 1: datos y documentos del presupuesto, solo para consultar */
+.paso-datos { display: block; font-size: 14px; font-weight: 600; }
+.paso-datos:empty { display: none; }
+.paso-docs { margin-top: 8px; }
+.paso-docs .btn { min-height: 44px; padding: 9px 12px; font-size: 14px; }

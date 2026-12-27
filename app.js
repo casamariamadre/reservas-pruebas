@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.41.0';
+  var VERSION = '2.42.1';
   var VERSION_FECHA = '26/12/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -1174,6 +1174,12 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       pre.mas.push(bIr('Ver condiciones', 'contrato/' + idq + '?' + q('presupuesto')), hoja('Ver presupuesto aceptado', 'aceptado', 'presupuesto'));
       if (papel.enviado) pre.mas.push({ txt: 'Deshacer: papel', tipo: 'contrato_papel_no' });
     } else if (validado) { pre.mas.push(hoja('Ver presupuesto', 'presupuesto', 'presupuesto')); if (!falta && !cambios && !pasada) pre.mas.push(enviar('Reenviar')); }
+    // 2.42.0 (D108): consultar desde el paso 1 el presupuesto que rige y lo firmado. Solo lectura: se cambia con «Editar»
+    pre.copia = firmado ? ultValidada(r, 'actualizado') || emisionesDe(r, 'aceptado').pop() || null : validado ? ultEnviada(r, tDoc) : null;
+    pre.docs = [];
+    if (pre.copia && pre.copia.tipo !== 'aceptado') pre.docs.push(bIr('Ver presupuesto (v' + pre.copia.version + ')', 'documento/' + idq + '?e=' + encodeURIComponent(pre.copia.eid) + '&' + q('presupuesto')));
+    else if (validado) pre.docs.push(hoja('Ver presupuesto', 'presupuesto', 'presupuesto'));  // enviado antes de que se guardaran copias
+    if (firmado) pre.docs.push(fi && fi.estado === 'Firmado' ? bIr('Ver lo firmado', 'contrato/' + idq + '?todo=1&' + q('presupuesto')) : hoja('Ver lo firmado', 'presupuesto&firmado=1', 'presupuesto'));
     if (r.bloqueada) {  // 2.26.0 (D85): validado: se cambia desde «Editar», reabriendo la reserva
       pre.cq = (pre.cq ? pre.cq + ' · ' : '') + 'bloqueado';
     } else if (!r.liquidada) pre.mas.push(bIr('Corregir servicios', 'servicios/' + idq + '?' + q('presupuesto')));
@@ -1410,7 +1416,12 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     cargando(true);
     usarDB(function () { return DB.verContrato(r.id, r.firma && r.firma.importe ? undefined : calcularHoja(r).total); }).then(function (d) {
       cargando(false);
-      var htmlDocCt = htmlContrato(d, r);
+      var htmlDocCt = htmlContrato(d, r), todo = !!(ruta().q || {}).todo && d.firmado && d.aceptado;
+      if (todo) {  // 2.42.0: «Ver lo firmado»: el presupuesto aceptado y, detrás, las condiciones
+        $('#tituloVista').textContent = 'Lo firmado';
+        htmlDocCt = (d.aceptado.sinFijar ? '<p class="hd-aviso">Aceptado antes de la versión 2.10.0: falta fijar su copia (Ajustes › Mantenimiento › «Fijar presupuestos ya aceptados»).</p>' : '') +
+          DOCS.hoja(d.aceptado) + '<div class="salto-doc">' + htmlDocCt + '</div>';
+      }
       vista.innerHTML = botonVolver() + '<div class="hoja-barra"><div class="fila-btns">' +
         (!d.firmado ? '<button class="btn sec" id="ctEnviar">Enviar para aceptar</button>' : '') +
         (d.firmado ? '<button class="btn" id="ctPdf">Imprimir / PDF</button>' : '') + '</div>' +  // 2.18.0: sin firmar, solo en pantalla
@@ -1421,7 +1432,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       if ($('#ctEnviar')) $('#ctEnviar').onclick = function () { enviarContrato(r); };
       if ($('#ctPdf')) $('#ctPdf').onclick = function () {
         archivarPendientes(r);  // 2.10.0: solo si aún no tiene PDF
-        sacarPdf(htmlDocCt, 'Condiciones · ' + r.grupo);
+        sacarPdf(htmlDocCt, (todo ? 'Presupuesto aceptado y condiciones · ' : 'Condiciones · ') + r.grupo);
       };
     }).catch(function (e) { cargando(false); vista.innerHTML = botonVolver() + '<div class="vacio">' + esc(e.message) + '</div>' + pieVolver; enlazarVolver(null, dest, true); });
   }
@@ -1773,8 +1784,17 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     }
     function btnPaso(b, cls) { B.push(b); return '<button class="btn' + cls + '" data-p="' + (B.length - 1) + '">' + esc(b.txt) + '</button>'; }
     function linea(p) {
-      return '<li class="e-' + p.e + '"><i class="paso-i" aria-hidden="true">' + ICON[p.e] + '</i><div class="paso-t"><b>' + esc(p.t) + '</b> <em' + (p.verde ? ' class="ficha-ok"' : p.ocre || p.e === 'aviso' ? ' class="ficha-ambar"' : '') + '>' + esc(p.txt) + '</em>' + (p.cq ? '<small>' + esc(p.cq) + '</small>' : '') + '</div></li>';
+      return '<li class="e-' + p.e + '"><i class="paso-i" aria-hidden="true">' + ICON[p.e] + '</i><div class="paso-t"><b>' + esc(p.t) + '</b> <em' + (p.verde ? ' class="ficha-ok"' : p.ocre || p.e === 'aviso' ? ' class="ficha-ambar"' : '') + '>' + esc(p.txt) + '</em>' + (p.copia && p !== actF1 ? '<span class="paso-datos" id="gDatosPres">' + esc(datosCopia(p.copia)) + '</span>' : '') +  // 2.42.0
+        (p.cq ? '<small>' + esc(p.cq) + '</small>' : '') + (p.docs && p.docs.length ? '<div class="fila-btns paso-docs">' + p.docs.map(function (b) { return btnPaso(b, ' borde'); }).join('') + '</div>' : '') + '</div></li>';
     }
+    /** 2.42.0: personas y noches de la versión guardada (no de los datos de ahora). Vacío mientras no se ha leído. */
+    function datosCopia(e) {
+      var d = (COPIAS[e.eid] || {}).datos; if (!d) return '';
+      if ((d.servicios || []).length) return resumenServicios({ servicios: d.servicios.map(function (x) { return { fecha: x[0], servicio: x[1], adultos: x[2], ninos: x[3], bebes: x[4] }; }) });
+      var px = d.pax || {}, n = (px.adultos || 0) + (px.ninos || 0) + (px.bebes || 0);
+      return n ? n + (n === 1 ? ' persona' : ' personas') : '';
+    }
+    var actF1 = (fases[0] || {}).act, pPres = pasos.filter(function (p) { return p.id === 'presupuesto'; })[0];
     function htmlFase(f) {
       var a = f.act, toca = f === fases.actual, op = f.id === 'f3' ? pasoOpinion(r) : null, hab = f.pasos.filter(function (p) { return p.id === 'habitaciones'; })[0];
       var mas = f.pasos.concat(op ? [op] : []).map(function (p) {
@@ -1815,6 +1835,16 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (pasos.length && !esAceptada(r) && !r.liquidada && hoyTxt() <= r.entrada) {
       var tU = 'presupuesto', uU = ultEnviada(r, tU);
       if (uU && !COPIAS[uU.eid] && !S.sinConexion) leerEmision(uU.eid).then(function () { var x = reserva(r.id); if (ruta().vista === 'gestionar' && x && cambiosSinValidar(x, tU)) repintarSiToca(r.id); }).catch(function () {});
+    }
+    // 2.42.0: los datos de la versión que rige se leen al abrir el paso 1 (una vez) y se ponen en su sitio, sin repintar
+    var dF1 = vista.querySelector('.apartado[data-ap="f1"]');
+    if (dF1 && pPres && pPres.copia && $('#gDatosPres') && !COPIAS[pPres.copia.eid]) {
+      var leerF1 = function () {
+        if (!dF1.open || S.sinConexion) return;
+        dF1.removeEventListener('toggle', leerF1);
+        leerEmision(pPres.copia.eid).then(function () { var h = $('#gDatosPres'); if (h && dF1.isConnected) h.textContent = datosCopia(pPres.copia); }).catch(function () {});
+      };
+      dF1.addEventListener('toggle', leerF1); leerF1();
     }
     var dBit = vista.querySelector('.apartado[data-ap="bitacora"]');
     if (dBit) dBit.addEventListener('toggle', function () { S.bitAbierta = dBit.open ? r.id : null; });
@@ -2706,7 +2736,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
           }).join('') + '<button class="btn borde ancho" id="hiComp">Comprobar que nada se ha cambiado a mano</button>' : '<p class="sub">Todavía no hay documentos emitidos.</p>') + '</div>' +
           '<div class="tarjeta"><h2>Cambios (' + d.cambios.length + ')</h2><ul class="bitacora">' + d.cambios.map(function (b) {
             return '<li><span class="bit-f">' + esc(marcaLegible(b.fecha)) + '</span><span class="bit-q">' + esc(b.gestor) + '</span><span class="bit-t">' + esc(textoBitacora(b)) + '</span></li>';
-          }).join('') + '</ul></div>';
+          }).join('') + '</ul></div><div class="pie-form pie-volver"></div>';  // 2.42.1: la barra propia; si no, «Volver» desaparecía al cargar
         enlazarVolver(null, dest, true);
         $$('.doc-fila').forEach(function (b) { b.onclick = function () { ir('documento/' + encodeURIComponent(r.id) + '?e=' + encodeURIComponent(b.dataset.e)); }; });
         if ($('#hiComp')) $('#hiComp').onclick = function () { pedir(true); };
@@ -2723,7 +2753,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     return '';
   }
   function pintarDocumento(id, eid) {
-    var dest = 'historial/' + encodeURIComponent(id);
+    var dest = (ruta().q || {}).desde ? destinoTrabajo(id, 'presupuesto') : 'historial/' + encodeURIComponent(id);  // 2.42.0: también desde el paso 1
     vista.innerHTML = '<div class="vacio">Cargando el documento…</div>';
     enlazarVolver(null, dest, true);
     usarDB(function () { return DB.verDocumento(eid); }).then(function (e) {
@@ -2731,7 +2761,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var h = htmlEmision(e), tit = (NOMBRE_EMISION[e.tipo] || e.tipo) + (['aceptado', 'condiciones'].indexOf(e.tipo) < 0 ? ' v' + e.version : '');
       vista.innerHTML = '<div class="hoja-barra">' + (h && !(e.tipo === 'liquidacion' && !e.enviadoEl) ? '<div class="fila-btns"><button class="btn" id="doPdf">Imprimir / PDF</button></div>' : '') +
         '<p class="sub" style="margin:8px 0 0"><b>' + esc(tit) + '</b> · ' + esc(marcaLegible(e.el)) + ' · ' + esc(e.por || '—') + (e.motivo ? ' · ' + esc(e.motivo) : '') + (e.archivo ? '<br>Archivo en Drive: ' + esc(e.archivo) : '') + (e.datos && e.datos.archivado && ['condiciones', 'formulario'].indexOf(e.tipo) >= 0 ? '<br>' + textoArchivado(e.datos.archivado) : '') + '</p></div>' +
-        (h ? '<div class="hoja-marco">' + h + '</div>' : '');
+        (h ? '<div class="hoja-marco">' + h + '</div>' : '') + '<div class="pie-form pie-volver"></div>';  // 2.42.0: la barra propia; si no, «Volver» desaparecía al cargar
       enlazarVolver(null, dest, true);
       if ($('#doPdf')) $('#doPdf').onclick = function () { sacarPdf(h, tit + ' · ' + ((reserva(id) || {}).grupo || '')); };
     }).catch(function (e) { vista.innerHTML = '<div class="vacio">' + esc(e.message) + '</div>'; enlazarVolver(null, dest, true); });
