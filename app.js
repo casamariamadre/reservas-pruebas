@@ -3,7 +3,7 @@
   'use strict';
   var C = window.CONFIG || {};
   var DEMO = !C.API_URL;
-  var VERSION = '2.42.1';
+  var VERSION = '2.43.0';
   var VERSION_FECHA = '26/12/2026';
   var S = { clave: null, gestor: null, datos: null, mes: null, sinConexion: false, inactiva: false, filtro: 'proximas', verCanceladas: false,
             relModo: 'todas', relPend: false, relDesde: '', relHasta: '', findesTodos: false, buscando: false, busq: '' }; // 2.7.1
@@ -1180,6 +1180,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     if (pre.copia && pre.copia.tipo !== 'aceptado') pre.docs.push(bIr('Ver presupuesto (v' + pre.copia.version + ')', 'documento/' + idq + '?e=' + encodeURIComponent(pre.copia.eid) + '&' + q('presupuesto')));
     else if (validado) pre.docs.push(hoja('Ver presupuesto', 'presupuesto', 'presupuesto'));  // enviado antes de que se guardaran copias
     if (firmado) pre.docs.push(fi && fi.estado === 'Firmado' ? bIr('Ver lo firmado', 'contrato/' + idq + '?todo=1&' + q('presupuesto')) : hoja('Ver lo firmado', 'presupuesto&firmado=1', 'presupuesto'));
+    if (validado && !firmado && conFirma && !falta && !cambios && !pasada) pre.docs.push(enviar('Reenviar el enlace'));  // 2.43.0 (D109): el mismo enlace, mientras se espera la firma
     if (r.bloqueada) {  // 2.26.0 (D85): validado: se cambia desde «Editar», reabriendo la reserva
       pre.cq = (pre.cq ? pre.cq + ' · ' : '') + 'bloqueado';
     } else if (!r.liquidada) pre.mas.push(bIr('Corregir servicios', 'servicios/' + idq + '?' + q('presupuesto')));
@@ -1190,7 +1191,7 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
       var fechaFirma = (fi && fi.firmadoEl) || (papel.enviado && papel.b ? papel.b.fecha : '');
       var mas7 = firmado && !fz.pagada && !tieneComp && fechaFirma && diasDesde(fechaFirma, hoy) >= 7;
       var comp = { txt: 'Ver comprobante', fn: function () { verComprobante(r); } }, rec = { txt: 'Recordar la fianza', fn: function () { recordarSenal(r); } }, pag = conf ? { txt: 'Marcar fianza pagada', tipo: 'fianza_pagada' } : { txt: 'Fianza recibida: confirmar la reserva', fn: function () { fianzaYConfirmar(r); } };  // 2.20.0: un solo botón
-      P.push(fz.pagada ? { id: 'fianza', t: 'Fianza', e: 'ok', txt: 'Pagada', cq: fz.b ? cuandoQuien(fz.b) : '', mas: (tieneComp ? [comp] : []).concat([{ txt: 'Deshacer: fianza', tipo: 'fianza_pendiente' }]) }
+      P.push(fz.pagada ? { id: 'fianza', t: 'Fianza', e: 'ok', txt: 'Pagada', cq: fz.b ? cuandoQuien(fz.b) : '', docs: r.liquidada ? [] : [{ txt: 'Deshacer: fianza pagada', fn: function () { deshacerFianza(r); } }], mas: tieneComp ? [comp] : [] }
         : tieneComp ? { id: 'fianza', t: 'Fianza', e: 'aviso', comprobar: true, txt: 'Comprobante recibido · comprobar', cq: fi.comprobanteEl ? fechaCorta(fi.comprobanteEl) + ' · Grupo' : '', main: pag, ver: [comp], mas: [rec], sig: 'Comprobar la fianza' }
         : mas7 ? { id: 'fianza', t: 'Fianza', e: 'aviso', txt: 'Pendiente · más de 7 días', cq: '', main: rec, ver: [pag], sig: 'Recordar la fianza', sigFn: rec.fn }
         : { id: 'fianza', t: 'Fianza', e: firmado ? 'ahora' : 'pend', txt: 'Pendiente', cq: '', main: pag, mas: firmado || conFirma && validado ? [rec] : [], espera: firmado });
@@ -1290,6 +1291,14 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function
     });
   }
 
+  /** 2.43.0 (D109): deshacer «Fianza pagada» si se marcó por error. Pide confirmación y no cambia el estado de la reserva. */
+  function deshacerFianza(r) {
+    if (S.sinConexion) return toast('Sin conexión.', true);
+    confirmar('¿La fianza de <b>' + esc(r.grupo) + '</b> se marcó como pagada por error? Volverá a quedar pendiente y constará en la bitácora.' + (r.estado === 'Confirmada' ? ' La reserva sigue confirmada.' : ''), 'Sí, deshacer').then(function (ok) {
+      var x = reserva(r.id);
+      if (ok && x && !x.liquidada && senalPagada(x).pagada) anotar(x, 'fianza_pendiente', '');
+    });
+  }
   /** 2.20.0: un solo botón: marca la fianza como pagada y confirma la reserva. Quedan las dos anotaciones. */
   function fianzaYConfirmar(r) {
     if (S.sinConexion) return toast('Sin conexión.', true);
